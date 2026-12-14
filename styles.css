@@ -69,6 +69,10 @@ body {
   border: 0;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 .tabular {
   font-variant-numeric: tabular-nums;
 }
@@ -79,12 +83,12 @@ body {
 }
 
 .room-wrap {
-  max-width: 1100px;
+  max-width: 1080px;
   margin: 0 auto;
-  padding: 12px 16px 24px;
+  padding: 10px 14px 18px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 /* Topbar */
@@ -209,16 +213,16 @@ button:disabled {
 
 /* Realistic Wood Rim & Baize Felt Table */
 .table-rail {
-  padding: 14px;
-  border-radius: 26px;
+  padding: 11px;
+  border-radius: 22px;
   background: linear-gradient(160deg, var(--wood-light) 0%, var(--wood-dark) 100%);
   border: 1px solid #634027;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55);
 }
 
 .table-felt {
-  border-radius: 16px;
-  padding: 18px 20px;
+  border-radius: 14px;
+  padding: 14px 16px;
   background:
     repeating-linear-gradient(
       45deg,
@@ -231,7 +235,7 @@ button:disabled {
   border: 2px solid var(--felt-line);
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 12px;
 }
 
 /* Seats & Placards */
@@ -293,6 +297,22 @@ button:disabled {
   background: rgba(229, 169, 59, 0.18);
   color: var(--accent-gold);
   border: 1px solid rgba(229, 169, 59, 0.4);
+}
+
+.intent-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(110, 168, 254, 0.15);
+  color: #a9ccff;
+  border: 1px solid rgba(110, 168, 254, 0.35);
+}
+
+.intent-badge.is-attack {
+  background: rgba(240, 120, 131, 0.16);
+  color: #f6a4ac;
+  border-color: rgba(240, 120, 131, 0.4);
 }
 
 .shield-badge {
@@ -456,8 +476,8 @@ button:disabled {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 156px;
+  gap: 6px;
+  min-height: 138px;
   text-align: center;
 }
 
@@ -465,25 +485,25 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 126px;
+  min-height: 112px;
 }
 
 .slot-empty {
-  width: 112px;
-  height: 124px;
+  width: 104px;
+  height: 110px;
   border-radius: 10px;
   border: 2px dashed rgba(232, 185, 86, 0.3);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 10px;
-  font-size: 0.78rem;
+  padding: 8px;
+  font-size: 0.76rem;
   font-weight: 600;
   color: var(--text-light-muted);
 }
 
 .last-equation {
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   font-weight: 600;
   color: var(--text-light);
   background: rgba(9, 24, 17, 0.72);
@@ -496,7 +516,14 @@ button:disabled {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 10px;
+  gap: 8px;
+}
+
+.dealer-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 .ap-cluster {
@@ -563,8 +590,8 @@ button:disabled {
 
 .hand-fan {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
   align-items: end;
 }
 
@@ -572,13 +599,13 @@ button:disabled {
   position: relative;
   text-align: left;
   width: 100%;
-  min-height: 176px;
-  padding: 8px;
-  border-radius: 11px;
+  min-height: 152px;
+  padding: 6px;
+  border-radius: 10px;
   background: var(--card-stock);
   color: var(--card-ink);
   border: 1px solid var(--card-border);
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.42);
+  box-shadow: 0 7px 16px rgba(0, 0, 0, 0.42);
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -589,12 +616,12 @@ button:disabled {
 .play-card-inner {
   flex: 1;
   border: 1px solid #d9cfbe;
-  border-radius: 7px;
-  padding: 7px 8px;
+  border-radius: 6px;
+  padding: 6px 7px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px;
 }
 
 .play-card:hover:not(:disabled),
@@ -615,8 +642,8 @@ button:disabled {
 }
 
 .play-card.is-table-card {
-  width: 124px;
-  min-height: 152px;
+  width: 112px;
+  min-height: 130px;
   cursor: default;
   transform: rotate(-2deg);
   pointer-events: none;
@@ -882,44 +909,15 @@ button:disabled {
 }
 
 /* Responsive */
-@media (max-width: 720px) {
-  .seat {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .opp-hand-fan {
-    justify-content: center;
-    padding-right: 0;
-  }
-
-  .felt-center {
-    grid-template-columns: 1fr;
-    justify-items: center;
-    gap: 14px;
-  }
-
-  .deck-pile {
-    display: none;
-  }
-
-  .dealer-controls {
-    align-items: center;
-    width: 100%;
-  }
-
+@media (max-width: 820px) {
   .hand-fan {
-    grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
-  }
-
-  .card-hotkey {
-    display: none;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 400px) {
+@media (max-width: 680px) {
   .room-wrap {
-    padding: 8px 8px 20px;
+    padding: 8px 8px 18px;
   }
 
   .table-rail {
@@ -928,19 +926,83 @@ button:disabled {
   }
 
   .table-felt {
-    padding: 12px;
+    padding: 10px 10px;
+    gap: 10px;
+  }
+
+  .seat {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
   }
 
   .placard {
     min-width: 0;
+    padding: 8px 10px;
+  }
+
+  .score-display {
+    font-size: 1.55rem;
+  }
+
+  .opp-hand-fan {
+    justify-content: center;
+    padding-right: 0;
+  }
+
+  .opp-hand-fan .card-back {
+    width: 40px;
+    height: 56px;
+    margin-left: -14px;
+  }
+
+  .felt-center {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .deck-pile {
+    display: none;
+  }
+
+  .play-mat {
+    min-height: 0;
+  }
+
+  .dealer-controls {
+    align-items: center;
+    width: 100%;
+  }
+
+  .dealer-btns {
+    justify-content: center;
+    width: 100%;
   }
 
   .hand-fan {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
 
   .play-card {
-    min-height: 124px;
+    min-height: 122px;
+    padding: 5px;
+  }
+
+  .card-symbol {
+    font-size: 1.25rem;
+  }
+
+  .card-hotkey {
+    display: none;
+  }
+}
+
+@media (max-width: 340px) {
+  .hand-fan {
+    grid-template-columns: 1fr;
   }
 
   .result-metrics {

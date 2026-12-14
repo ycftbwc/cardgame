@@ -44,8 +44,18 @@ try {
     throw new Error(`Expected initial scores 0/0 on file://, got ${p0Init}/${p1Init}`);
   }
 
-  // 2. HTTP test with 1-click gameplay onto the felt
+  // 2. HTTP test: verify no privacy gate in AI mode, intent badge, redraw, and auto-end turn
   await page.goto(baseUrl);
+  const gateVisible = await page.locator('#privacy-gate').isVisible();
+  if (gateVisible) throw new Error('Privacy gate must not be visible in AI mode');
+
+  const intentVisible = await page.locator('#p1-intent').isVisible();
+  if (!intentVisible) throw new Error('Expected Axiom intent badge to be visible');
+
+  await page.click('#btn-redraw');
+  const redrawText = await page.textContent('#btn-redraw');
+  if (!redrawText?.includes('0')) throw new Error(`Expected Redraw (0), got ${redrawText}`);
+
   const cards = page.locator('#hand-grid .play-card:not([disabled])');
   const count = await cards.count();
   if (count < 1) throw new Error('Expected at least 1 playable card on Turn 1');
@@ -54,8 +64,7 @@ try {
   const tableCardCount = await page.locator('#played-slot .play-card.is-table-card').count();
   if (tableCardCount !== 1) throw new Error('Expected played card to appear on center felt slot');
 
-  await page.click('#btn-end-turn');
-  // Wait for Axiom AI to complete Turn 1 and advance to Turn 2
+  // Auto-end turn should trigger without clicking End Turn on 1-AP Turn 1, advancing to Turn 2
   await page.waitForFunction(() => document.getElementById('turn-pill')?.textContent?.includes('Turn 2'), {
     timeout: 8000,
   });

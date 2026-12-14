@@ -40,6 +40,7 @@
   let hoveredCardUid = null;
   let lastPlayedCard = null;
   let aiBusy = false;
+  let autoEndTimer = null;
   let privacyPending = false;
   let resultShown = false;
 
@@ -53,6 +54,7 @@
     panels: [document.getElementById('panel-p0'), document.getElementById('panel-p1')],
     names: [document.getElementById('p0-name'), document.getElementById('p1-name')],
     turnBadges: [document.getElementById('p0-turn-badge'), document.getElementById('p1-turn-badge')],
+    p1Intent: document.getElementById('p1-intent'),
     shieldsWrap: [document.getElementById('p0-shields'), document.getElementById('p1-shields')],
     shieldsText: [document.getElementById('p0-shield-text'), document.getElementById('p1-shield-text')],
     scores: [document.getElementById('p0-score'), document.getElementById('p1-score')],
@@ -66,6 +68,7 @@
 
     apPips: document.getElementById('ap-pips'),
     apText: document.getElementById('ap-text'),
+    btnRedraw: document.getElementById('btn-redraw'),
     btnEndTurn: document.getElementById('btn-end-turn'),
 
     privacyGate: document.getElementById('privacy-gate'),
@@ -103,7 +106,15 @@
     return '±0';
   }
 
+  function clearAutoEndTimer() {
+    if (autoEndTimer !== null) {
+      clearTimeout(autoEndTimer);
+      autoEndTimer = null;
+    }
+  }
+
   function startNewMatch() {
+    clearAutoEndTimer();
     const mode = els.modeSelect.value;
     const targetScore = Number(els.targetSelect.value) || 100;
     aiBusy = false;
@@ -188,6 +199,20 @@
 
       els.panels[i].classList.toggle('is-active', active === i && state.winnerIndex === null);
       els.panels[i].classList.toggle('is-winner', state.winnerIndex === i);
+    }
+
+    // Opponent Intent Badge (Slay the Spire style)
+    if (state.config.mode === 'ai' && state.winnerIndex === null && active === 0 && !aiBusy) {
+      const intent = AI.peekIntent(state, 1);
+      if (intent) {
+        els.p1Intent.hidden = false;
+        els.p1Intent.textContent = `Intent: ${intent.label} (${intent.symbol})`;
+        els.p1Intent.className = 'intent-badge' + (intent.category === 'disrupt' ? ' is-attack' : '');
+      } else {
+        els.p1Intent.hidden = true;
+      }
+    } else {
+      els.p1Intent.hidden = true;
     }
 
     // Opponent face-down fan (always shows non-active or P1 card backs)
@@ -278,7 +303,10 @@
         ? `${state.ap} / 1 AP (Opener)`
         : `${state.ap} / ${turnMaxAp} AP`;
 
-    els.btnEndTurn.disabled = aiBusy || privacyPending || state.winnerIndex !== null;
+    const canAct = !aiBusy && !privacyPending && state.winnerIndex === null && autoEndTimer === null;
+    els.btnRedraw.disabled = !canAct || state.redrawsLeft <= 0;
+    els.btnRedraw.textContent = `Redraw (${state.redrawsLeft})`;
+    els.btnEndTurn.disabled = !canAct;
 
     els.playedSlot.replaceChildren();
     if (!lastPlayedCard) {
@@ -311,13 +339,14 @@
     const active = state.activeIndex;
     const actor = state.players[active];
 
-    if (privacyPending && state.winnerIndex === null) {
+    if (state.config.mode === 'local' && privacyPending && state.winnerIndex === null) {
       els.privacyGate.hidden = false;
       els.privacyLabel.textContent = `Pass device to ${actor.name} before revealing cards.`;
       els.handGrid.hidden = true;
       return;
     }
 
+    privacyPending = false;
     els.privacyGate.hidden = true;
     els.handGrid.hidden = false;
     els.handGrid.replaceChildren();
@@ -495,8 +524,30 @@
     }
   }
 
-  function playCardDirect(card) {
+  function hasAnyPlayableCard(playerIndex) {
+    const actor = state.players[playerIndex];
+    return actor.hand.some((c) => describeCardEffect(c, playerIndex).playable);
+  }
+
+  function maybeAutoEndTurn() {
     if (aiBusy || privacyPending || state.winnerIndex !== null) return;
+    const active = state.activeIndex;
+    if (state.players[active].isAi) return;
+
+    const noApLeft = state.ap <= 0;
+    const noMovesAndNoRedraw = !hasAnyPlayableCard(active) && state.redrawsLeft <= 0;
+    if (noApLeft || noMovesAndNoRedraw) {
+      clearAutoEndTimer();
+      render();
+      autoEndTimer = setTimeout(() => {
+        autoEndTimer = null;
+        handleEndTurn();
+      }, reducedMotion() ? 90 : 420);
+    }
+  }
+
+  function playCardDirect(card) {
+    if (aiBusy || privacyPending || state.winnerIndex !== null || autoEndTimer !== null) return;
     const active = state.activeIndex;
     const def = Cards.CARD_BY_ID[card.id];
     const res = Engine.playCard(state, active, card.uid, def.targetMode);
@@ -512,6 +563,20 @@
     };
     announce(`${res.entry.actorName} played ${res.entry.cardName}: ${res.entry.detail}`);
     render();
+    maybeAutoEndTurn();
+  }
+
+  function handleRedraw() {
+    if (aiBusy || privacyPending || state.winnerIndex !== null || autoEndTimer !== null) return;
+    const res = Engine.redrawHand(state, state.activeIndex);
+    if (!res.ok) {
+      announce(res.reason);
+      return;
+    }
+    hoveredCardUid = null;
+    announce('Hand redrawn.');
+    render();
+    maybeAutoEndTurn();
   }
 
   function runAiTurn() {
@@ -563,6 +628,7 @@
   }
 
   function handleEndTurn() {
+    clearAutoEndTimer();
     if (aiBusy || privacyPending || state.winnerIndex !== null) return;
     hoveredCardUid = null;
     Engine.endTurn(state);
@@ -592,12 +658,13 @@
     render();
   });
 
+  els.btnRedraw.addEventListener('click', handleRedraw);
   els.btnEndTurn.addEventListener('click', handleEndTurn);
 
   document.addEventListener('keydown', (e) => {
     if (els.modalRules.open || els.modalResult.open) return;
     if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
-    if (aiBusy || privacyPending || state.winnerIndex !== null) return;
+    if (aiBusy || privacyPending || state.winnerIndex !== null || autoEndTimer !== null) return;
 
     if (e.key >= '1' && e.key <= '6') {
       const idx = Number(e.key) - 1;
@@ -607,6 +674,11 @@
         const eff = describeCardEffect(card, state.activeIndex);
         if (eff.playable) playCardDirect(card);
       }
+      return;
+    }
+
+    if (e.key === 'r' || e.key === 'R') {
+      handleRedraw();
       return;
     }
 

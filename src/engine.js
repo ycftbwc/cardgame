@@ -86,6 +86,8 @@
       turn: 1,
       activeIndex: 0,
       ap: 1, // Opening Turn 1 starts at 1 AP to balance first-mover tempo; 2 AP thereafter
+      cardsPlayedThisTurn: 0,
+      redrawsLeft: 1,
       players: [p1, p2],
       peakScore: 0,
       stagnantTurns: 0,
@@ -188,6 +190,7 @@
     const beforeOpp = opp.score;
 
     state.ap -= card.cost;
+    state.cardsPlayedThisTurn += 1;
     actor.hand = actor.hand.filter((c) => c.uid !== cardUid);
     actor.cardsPlayed += 1;
 
@@ -207,6 +210,13 @@
       drawCards(state, playerIndex, preview.drawExtra);
     }
 
+    // 2-Card Chain Bonus (Balatro-inspired multi-card reward)
+    let chainBonus = 0;
+    if (state.cardsPlayedThisTurn >= 2) {
+      chainBonus = 2;
+      actor.score += chainBonus;
+    }
+
     updateLeaderTracking(state);
     checkVictory(state);
 
@@ -220,7 +230,8 @@
       cost: card.cost,
       category: card.category,
       target,
-      detail: preview.detail,
+      detail: chainBonus > 0 ? `${preview.detail} (+2 Chain!)` : preview.detail,
+      chainBonus,
       deltaSelf: actor.score - beforeSelf,
       deltaOpp: opp.score - beforeOpp,
       scoresAfter: [state.players[0].score, state.players[1].score],
@@ -229,6 +240,19 @@
     state.history.unshift(logEntry);
 
     return { ok: true, entry: logEntry };
+  }
+
+  function redrawHand(state, playerIndex) {
+    if (state.winnerIndex !== null) return { ok: false, reason: 'Match finished' };
+    if (state.activeIndex !== playerIndex) return { ok: false, reason: 'Not your turn' };
+    if (state.redrawsLeft <= 0) return { ok: false, reason: 'No redraws left this turn' };
+
+    const actor = state.players[playerIndex];
+    const count = Math.max(1, actor.hand.length);
+    actor.hand = [];
+    state.redrawsLeft -= 1;
+    drawCards(state, playerIndex, count);
+    return { ok: true, count };
   }
 
   function endTurn(state) {
@@ -258,6 +282,8 @@
 
     state.activeIndex = nextIndex;
     state.ap = state.config.startingAp;
+    state.cardsPlayedThisTurn = 0;
+    state.redrawsLeft = 1;
 
     // Refill next player's hand up to handTargetSize (minimum 1 fresh draw if below maxHandSize)
     const nextPlayer = state.players[nextIndex];
@@ -273,6 +299,7 @@
     resolveTargetsForCard,
     getPlayPreview,
     playCard,
+    redrawHand,
     endTurn,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

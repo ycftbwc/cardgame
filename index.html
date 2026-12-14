@@ -57,6 +57,7 @@
               <div class="player-id">
                 <span id="p1-name" class="player-name">Axiom</span>
                 <span id="p1-turn-badge" class="turn-tag" hidden>Thinking…</span>
+                <span id="p1-intent" class="intent-badge" hidden>Intent</span>
               </div>
               <div id="p1-shields" class="shield-badge" hidden>
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -103,7 +104,10 @@
               <div id="ap-pips" class="ap-pips" aria-hidden="true"></div>
               <span id="ap-text" class="ap-text tabular">1 / 1 AP</span>
             </div>
-            <button id="btn-end-turn" type="button" class="btn-primary">End Turn (E)</button>
+            <div class="dealer-btns">
+              <button id="btn-redraw" type="button" class="btn-secondary" title="Discard and draw a fresh hand once per turn (R)">Redraw (1)</button>
+              <button id="btn-end-turn" type="button" class="btn-primary">End Turn (E)</button>
+            </div>
           </div>
         </section>
 
@@ -163,10 +167,10 @@
       <p>Both players start at <strong>0</strong>. First player to reach the goal score (default <strong>100</strong>) wins. Landing squarely on the goal awards an <strong>Exact Hit</strong>.</p>
       <ul class="rule-list">
         <li><strong>One-Click Play:</strong> Each card shows who it affects (<em>You</em>, <em>Foe</em>, or <em>Both</em>). Hover to preview the new score, click to play it onto the felt.</li>
-        <li><strong>Energy (AP):</strong> Turn 1 opens with <strong>1 AP</strong> to keep the opening fair; every turn after grants <strong>2 AP</strong>.</li>
-        <li><strong>Hand Refresh:</strong> Your hand refills to 5 cards at the start of every turn.</li>
-        <li><strong>Shield +3:</strong> Adds +3 now and halves the loss from the next opponent attack (stacks up to 2).</li>
-        <li><strong>Shortcuts:</strong> Press <code>1–5</code> to play a card directly, or <code>E</code> to end your turn.</li>
+        <li><strong>Energy &amp; Auto-Pass:</strong> Turn 1 opens with <strong>1 AP</strong>; every turn after grants <strong>2 AP</strong>. Playing 2 cards in one turn triggers a <strong>+2 Chain</strong> bonus. Your turn ends automatically when no playable moves remain.</li>
+        <li><strong>Free Redraw:</strong> Once per turn you can click <strong>Redraw (R)</strong> for 0 AP to swap your remaining hand for fresh cards.</li>
+        <li><strong>Enemy Intent:</strong> Axiom's placard previews its planned next move type so you can counter with Shield or disruption.</li>
+        <li><strong>Shortcuts:</strong> Press <code>1–5</code> to play a card, <code>R</code> to redraw, or <code>E</code> to end your turn early.</li>
       </ul>
     </div>
   </dialog>

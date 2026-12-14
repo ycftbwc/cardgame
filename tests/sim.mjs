@@ -26,6 +26,12 @@ function assert(cond, msg) {
       `Card ${card.id} must have a fixed targetMode, got ${card.targetMode}`
     );
   }
+
+  // Redraw test
+  const r = OpDeck.Engine.redrawHand(m, 0);
+  assert(r.ok && m.redrawsLeft === 0 && m.players[0].hand.length === 5, 'Redraw should refresh 5 cards once');
+  const r2 = OpDeck.Engine.redrawHand(m, 0);
+  assert(!r2.ok, 'Second redraw in same turn must be rejected');
 }
 
 // 2. Monte Carlo 500-match simulation (AI vs AI) to measure pacing & fun metrics

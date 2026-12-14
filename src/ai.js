@@ -151,7 +151,33 @@
     return bestAction;
   }
 
+  function peekIntent(state, aiIndex) {
+    const savedAp = state.ap;
+    const savedIndex = state.activeIndex;
+    state.ap = state.config.startingAp;
+    state.activeIndex = aiIndex;
+    const action = chooseNextAction(state, aiIndex);
+    state.ap = savedAp;
+    state.activeIndex = savedIndex;
+
+    if (!action) return null;
+    const card = state.players[aiIndex].hand.find((c) => c.uid === action.cardUid);
+    if (!card) return null;
+    const labelMap = {
+      boost: 'Boost',
+      disrupt: 'Attack',
+      tactic: 'Tactic',
+      guard: 'Guard',
+    };
+    return {
+      category: card.category,
+      label: labelMap[card.category] || 'Play',
+      symbol: card.symbol,
+    };
+  }
+
   OpDeck.AI = {
     chooseNextAction,
+    peekIntent,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
