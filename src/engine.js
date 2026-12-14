@@ -30,11 +30,11 @@
       uid: `c${uidCounter++}`,
       id: cardDef.id,
       name: cardDef.name,
+      symbol: cardDef.symbol,
       cost: cardDef.cost,
       category: cardDef.category,
       targetMode: cardDef.targetMode,
       formula: cardDef.formula,
-      shortHint: cardDef.shortHint,
     };
   }
 
@@ -216,6 +216,7 @@
       actorName: actor.name,
       cardId: card.id,
       cardName: card.name,
+      cardSymbol: card.symbol,
       cost: card.cost,
       category: card.category,
       target,

@@ -11,18 +11,21 @@ function assert(cond, msg) {
 
 // 1. Unit tests for math helpers & cards
 {
-  const { isPrime, sumDigits, flipLastTwo, CARD_BY_ID } = OpDeck.Cards;
-  assert(isPrime(2) && isPrime(17) && isPrime(97), 'primes should be true');
-  assert(!isPrime(0) && !isPrime(1) && !isPrime(9) && !isPrime(91), 'non-primes should be false');
-  assert(sumDigits(89) === 17 && sumDigits(0) === 0, 'sumDigits accuracy');
-  assert(flipLastTwo(19) === 91 && flipLastTwo(129) === 192 && flipLastTwo(7) === 7, 'flipLastTwo accuracy');
-
+  const { CARD_BY_ID } = OpDeck.Cards;
   // Shield halving test
   const m = OpDeck.Engine.createMatch({ seed: 42 });
   m.players[1].score = 40;
   m.players[1].shields = 1;
-  const prev = CARD_BY_ID.sub_14.preview(m.players[0], m.players[1], 'opp');
-  assert(prev.opp === 33 && prev.blockedByShield === true, `Shield should halve 14 to 7 (got ${prev.opp})`);
+  const prev = CARD_BY_ID.sub_15.preview(m.players[0], m.players[1], 'opp');
+  assert(prev.opp === 33 && prev.blockedByShield === true, `Shield should halve 15 to 7 (got ${prev.opp})`);
+
+  // Fixed targetMode check (no dual target selection)
+  for (const card of OpDeck.Cards.CARDS) {
+    assert(
+      card.targetMode === 'self' || card.targetMode === 'opp' || card.targetMode === 'board',
+      `Card ${card.id} must have a fixed targetMode, got ${card.targetMode}`
+    );
+  }
 }
 
 // 2. Monte Carlo 500-match simulation (AI vs AI) to measure pacing & fun metrics

@@ -44,8 +44,6 @@
   }
 
   function evaluateBoard(actor, opp, baseActor, baseOpp, targetScore, bonus) {
-    const { isPrime } = OpDeck.Cards;
-
     // Immediate win check
     if (actor.score >= targetScore && (actor.score > opp.score || opp.score < targetScore)) {
       return 10000 + (actor.score === targetScore ? 250 : 0) + (actor.score - opp.score);
@@ -57,15 +55,8 @@
 
     let score = selfGain - oppDelta * threatWeight + bonus;
 
-    // Value standing near exact milestones / primes / high ones digits slightly for remaining cards
     if (actor.score >= targetScore * 0.85) {
       score += 4;
-    }
-    if (isPrime(actor.score)) {
-      score += 1.5;
-    }
-    if (actor.score % 10 >= 8) {
-      score += 1.2;
     }
     if (actor.shields > baseActor.shields && actor.score > opp.score) {
       score += 3.5;

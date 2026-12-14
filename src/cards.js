@@ -3,43 +3,12 @@
 
   const OpDeck = (root.OpDeck = root.OpDeck || {});
 
-  function isPrime(n) {
-    if (n < 2 || !Number.isInteger(n)) return false;
-    if (n === 2) return true;
-    if (n % 2 === 0) return false;
-    const limit = Math.floor(Math.sqrt(n));
-    for (let i = 3; i <= limit; i += 2) {
-      if (n % i === 0) return false;
-    }
-    return true;
-  }
-
-  function sumDigits(n) {
-    let v = Math.abs(Math.trunc(n));
-    let s = 0;
-    while (v > 0) {
-      s += v % 10;
-      v = Math.floor(v / 10);
-    }
-    return s;
-  }
-
-  function flipLastTwo(n) {
-    const v = Math.max(0, Math.trunc(n));
-    if (v < 10) return v;
-    const prefix = Math.floor(v / 100) * 100;
-    const tail = v % 100;
-    const tens = Math.floor(tail / 10);
-    const ones = tail % 10;
-    return prefix + ones * 10 + tens;
-  }
-
   function clampScore(n) {
     return Math.max(0, Math.round(n));
   }
 
   /**
-   * Apply a disruptor reduction to an opponent's score, honoring Barrier shields.
+   * Apply a disruptor reduction to an opponent's score, honoring Shield charges.
    * Returns { nextScore, blockedByShield, rawLoss, actualLoss }.
    */
   function applyDisruptReduction(targetScore, rawNextScore, shieldCount) {
@@ -63,75 +32,108 @@
   }
 
   /**
-   * Card categories:
-   * - boost: targets actor (self)
-   * - disrupt: targets opponent
-   * - tactic: dual-target ('self' | 'opp') or board-wide ('board')
-   * - guard: utility / defense targeting self
+   * Every card has a fixed targetMode ('self' | 'opp' | 'board') — no target-picking prompts.
+   * Keep math intuitive: arithmetic, simple %, halves, square roots, rounding, and averages.
    */
   const CARDS = [
-    // --- BOOST ---
+    // --- BOOST (Self) ---
     {
-      id: 'add_6',
-      name: '+5 Shift',
+      id: 'add_4',
+      name: 'Quick +4',
+      symbol: '+4',
       cost: 1,
       category: 'boost',
       targetMode: 'self',
-      formula: 'x + 5',
-      shortHint: 'Reliable climb & digit setup',
-      baseWeight: 12,
+      formula: 'You + 4',
+      baseWeight: 10,
       canPlay: () => ({ ok: true }),
       preview: (actor) => ({
-        self: actor.score + 5,
+        self: actor.score + 4,
         opp: null,
-        detail: `${actor.score} + 5 = ${actor.score + 5}`,
+        detail: `${actor.score} + 4 = ${actor.score + 4}`,
+      }),
+    },
+    {
+      id: 'add_7',
+      name: 'Boost +7',
+      symbol: '+7',
+      cost: 1,
+      category: 'boost',
+      targetMode: 'self',
+      formula: 'You + 7',
+      baseWeight: 11,
+      canPlay: () => ({ ok: true }),
+      preview: (actor) => ({
+        self: actor.score + 7,
+        opp: null,
+        detail: `${actor.score} + 7 = ${actor.score + 7}`,
       }),
     },
     {
       id: 'add_11',
-      name: '+9 Leap',
+      name: 'Surge +11',
+      symbol: '+11',
       cost: 1,
       category: 'boost',
       targetMode: 'self',
-      formula: 'x + 9',
-      shortHint: 'Efficient mid-tempo gain',
-      baseWeight: 9,
+      formula: 'You + 11',
+      baseWeight: 8,
       canPlay: () => ({ ok: true }),
       preview: (actor) => ({
-        self: actor.score + 9,
+        self: actor.score + 11,
         opp: null,
-        detail: `${actor.score} + 9 = ${actor.score + 9}`,
+        detail: `${actor.score} + 11 = ${actor.score + 11}`,
       }),
     },
     {
-      id: 'add_18',
-      name: '+15 Surge',
+      id: 'add_16',
+      name: 'Power +16',
+      symbol: '+16',
       cost: 2,
       category: 'boost',
       targetMode: 'self',
-      formula: 'x + 15',
-      shortHint: 'Heavy unconditional burst',
+      formula: 'You + 16',
       baseWeight: 7,
       canPlay: () => ({ ok: true }),
       preview: (actor) => ({
-        self: actor.score + 15,
+        self: actor.score + 16,
         opp: null,
-        detail: `${actor.score} + 15 = ${actor.score + 15}`,
+        detail: `${actor.score} + 16 = ${actor.score + 16}`,
       }),
     },
     {
+      id: 'pct_25',
+      name: 'Grow +25%',
+      symbol: '+25%',
+      cost: 1,
+      category: 'boost',
+      targetMode: 'self',
+      formula: 'You + 25% (min +3)',
+      baseWeight: 8,
+      canPlay: (actor) =>
+        actor.score > 0 ? { ok: true } : { ok: false, reason: 'Needs score > 0' },
+      preview: (actor) => {
+        const gain = Math.max(3, Math.round(actor.score * 0.25));
+        return {
+          self: actor.score + gain,
+          opp: null,
+          detail: `${actor.score} + ${gain} (+25%) = ${actor.score + gain}`,
+        };
+      },
+    },
+    {
       id: 'mul_1_5',
-      name: '×1.5 Scale',
+      name: 'Scale ×1.5',
+      symbol: '×1.5',
       cost: 2,
       category: 'boost',
       targetMode: 'self',
-      formula: 'round(x × 1.5)',
-      shortHint: 'Scales sharply past 30 pts',
+      formula: 'You × 1.5',
       baseWeight: 5.5,
       canPlay: (actor) =>
-        actor.score > 0 ? { ok: true } : { ok: false, reason: 'Requires score > 0' },
+        actor.score > 0 ? { ok: true } : { ok: false, reason: 'Needs score > 0' },
       preview: (actor) => {
-        const next = Math.max(actor.score + 4, Math.round(actor.score * 1.5));
+        const next = Math.max(actor.score + 5, Math.round(actor.score * 1.5));
         return {
           self: next,
           opp: null,
@@ -141,15 +143,15 @@
     },
     {
       id: 'mul_2',
-      name: '×2 Double',
+      name: 'Double ×2',
+      symbol: '×2',
       cost: 2,
       category: 'boost',
       targetMode: 'self',
-      formula: 'x × 2',
-      shortHint: 'Rare finisher or comeback',
+      formula: 'You × 2',
       baseWeight: 2.2,
       canPlay: (actor) =>
-        actor.score > 0 ? { ok: true } : { ok: false, reason: 'Requires score > 0' },
+        actor.score > 0 ? { ok: true } : { ok: false, reason: 'Needs score > 0' },
       preview: (actor) => ({
         self: actor.score * 2,
         opp: null,
@@ -158,15 +160,15 @@
     },
     {
       id: 'root_boost',
-      name: '+√x Root',
+      name: 'Root +√',
+      symbol: '+√x',
       cost: 1,
       category: 'boost',
       targetMode: 'self',
-      formula: 'x + round(√x)',
-      shortHint: 'Steady square-root bonus',
+      formula: 'You + √You',
       baseWeight: 8,
       canPlay: (actor) =>
-        actor.score > 0 ? { ok: true } : { ok: false, reason: 'Requires score > 0' },
+        actor.score > 0 ? { ok: true } : { ok: false, reason: 'Needs score > 0' },
       preview: (actor) => {
         const bonus = Math.round(Math.sqrt(actor.score));
         return {
@@ -177,210 +179,129 @@
       },
     },
     {
-      id: 'log_surge',
-      name: 'Log₂ Surge',
+      id: 'round_up_10',
+      name: 'Round Up',
+      symbol: '⌈10⌉+4',
       cost: 1,
       category: 'boost',
       targetMode: 'self',
-      formula: 'x + 2⌊log₂(x+1)⌋',
-      shortHint: '+2 to +14 scaling by magnitude',
+      formula: 'Next 10 + 4',
       baseWeight: 7.5,
       canPlay: () => ({ ok: true }),
       preview: (actor) => {
-        const bonus = 2 * Math.floor(Math.log2(actor.score + 1));
+        const nextTen = actor.score % 10 === 0 ? actor.score + 10 : Math.ceil(actor.score / 10) * 10;
+        const next = nextTen + 4;
         return {
-          self: actor.score + bonus,
+          self: next,
           opp: null,
-          detail: `${actor.score} + 2×${bonus / 2} = ${actor.score + bonus}`,
+          detail: `Round ${actor.score} → ${nextTen} + 4 = ${next}`,
         };
       },
     },
     {
-      id: 'even_factorial',
-      name: 'Even 4!−6',
-      cost: 2,
+      id: 'even_bonus',
+      name: 'Even Bonus',
+      symbol: 'EVEN+12',
+      cost: 1,
       category: 'boost',
       targetMode: 'self',
-      formula: 'even ? +18 : +5',
-      shortHint: 'Setup an even score for +18 (4!−6)',
-      baseWeight: 6,
+      formula: 'Even ? +12 : +5',
+      baseWeight: 7.5,
       canPlay: () => ({ ok: true }),
       preview: (actor) => {
         const even = actor.score % 2 === 0;
-        const bonus = even ? 18 : 5;
+        const bonus = even ? 12 : 5;
         return {
           self: actor.score + bonus,
           opp: null,
           detail: even
-            ? `${actor.score} is even → +18 = ${actor.score + 18}`
+            ? `${actor.score} is even → +12 = ${actor.score + 12}`
             : `${actor.score} is odd → +5 = ${actor.score + 5}`,
         };
       },
     },
-    {
-      id: 'prime_pulse',
-      name: 'Prime +15',
-      cost: 1,
-      category: 'boost',
-      targetMode: 'self',
-      formula: 'prime ? +15 : +4',
-      shortHint: 'Big payoff when your score is prime',
-      baseWeight: 6.5,
-      canPlay: () => ({ ok: true }),
-      preview: (actor) => {
-        const p = isPrime(actor.score);
-        const bonus = p ? 15 : 4;
-        return {
-          self: actor.score + bonus,
-          opp: null,
-          detail: p
-            ? `${actor.score} is prime → +15 = ${actor.score + 15}`
-            : `${actor.score} not prime → +4 = ${actor.score + 4}`,
-        };
-      },
-    },
-    {
-      id: 'unit_double',
-      name: 'Ones +4',
-      cost: 1,
-      category: 'boost',
-      targetMode: 'self',
-      formula: 'x + (x mod 10) + 4',
-      shortHint: 'Rewards ending your score in 7–9',
-      baseWeight: 7,
-      canPlay: (actor) =>
-        actor.score % 10 > 0
-          ? { ok: true }
-          : { ok: false, reason: 'Ones digit is 0' },
-      preview: (actor) => {
-        const ones = actor.score % 10;
-        const bonus = ones + 4;
-        return {
-          self: actor.score + bonus,
-          opp: null,
-          detail: `${actor.score} + ${ones} + 4 = ${actor.score + bonus}`,
-        };
-      },
-    },
-    {
-      id: 'digit_sum',
-      name: 'Digit Sum',
-      cost: 1,
-      category: 'tactic',
-      targetMode: 'dual',
-      formula: 'x ± Σdigits(x)',
-      shortHint: 'Add digit sum to you, or subtract from foe',
-      baseWeight: 7.5,
-      canPlay: (actor, opp, chosenTarget) => {
-        if (chosenTarget === 'opp' && opp.score === 0) {
-          return { ok: false, reason: 'Opponent is already at 0' };
-        }
-        return { ok: true };
-      },
-      preview: (actor, opp, chosenTarget) => {
-        if (chosenTarget === 'opp') {
-          const sd = sumDigits(opp.score);
-          const res = applyDisruptReduction(opp.score, opp.score - sd, opp.shields);
-          return {
-            self: null,
-            opp: res.nextScore,
-            blockedByShield: res.blockedByShield,
-            detail: res.blockedByShield
-              ? `${opp.score} − Σ(${sd}) halved by Barrier → ${res.nextScore}`
-              : `${opp.score} − Σ(${sd}) = ${res.nextScore}`,
-          };
-        }
-        const sd = sumDigits(actor.score);
-        return {
-          self: actor.score + sd,
-          opp: null,
-          detail: `${actor.score} + Σ(${sd}) = ${actor.score + sd}`,
-        };
-      },
-    },
 
-    // --- DISRUPT ---
+    // --- DISRUPT (Opponent) ---
     {
-      id: 'sub_7',
-      name: '−7 Cut',
+      id: 'sub_5',
+      name: 'Cut −5',
+      symbol: '−5',
       cost: 1,
       category: 'disrupt',
       targetMode: 'opp',
-      formula: 'max(0, y − 7)',
-      shortHint: 'Cheap chip damage & digit break',
+      formula: 'Foe − 5',
       baseWeight: 10,
       canPlay: (actor, opp) =>
-        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Opponent is at 0' },
+        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Foe is at 0' },
       preview: (actor, opp) => {
-        const res = applyDisruptReduction(opp.score, opp.score - 7, opp.shields);
+        const res = applyDisruptReduction(opp.score, opp.score - 5, opp.shields);
         return {
           self: null,
           opp: res.nextScore,
           blockedByShield: res.blockedByShield,
           detail: res.blockedByShield
-            ? `${opp.score} − 7 halved by Barrier → ${res.nextScore}`
-            : `max(0, ${opp.score} − 7) = ${res.nextScore}`,
+            ? `${opp.score} − 5 halved by Shield → ${res.nextScore}`
+            : `${opp.score} − 5 = ${res.nextScore}`,
         };
       },
     },
     {
-      id: 'sub_14',
-      name: '−14 Break',
+      id: 'sub_9',
+      name: 'Strike −9',
+      symbol: '−9',
+      cost: 1,
+      category: 'disrupt',
+      targetMode: 'opp',
+      formula: 'Foe − 9',
+      baseWeight: 8.5,
+      canPlay: (actor, opp) =>
+        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Foe is at 0' },
+      preview: (actor, opp) => {
+        const res = applyDisruptReduction(opp.score, opp.score - 9, opp.shields);
+        return {
+          self: null,
+          opp: res.nextScore,
+          blockedByShield: res.blockedByShield,
+          detail: res.blockedByShield
+            ? `${opp.score} − 9 halved by Shield → ${res.nextScore}`
+            : `${opp.score} − 9 = ${res.nextScore}`,
+        };
+      },
+    },
+    {
+      id: 'sub_15',
+      name: 'Crush −15',
+      symbol: '−15',
       cost: 2,
       category: 'disrupt',
       targetMode: 'opp',
-      formula: 'max(0, y − 14)',
-      shortHint: 'Direct heavy setback',
+      formula: 'Foe − 15',
       baseWeight: 6.5,
       canPlay: (actor, opp) =>
-        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Opponent is at 0' },
+        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Foe is at 0' },
       preview: (actor, opp) => {
-        const res = applyDisruptReduction(opp.score, opp.score - 14, opp.shields);
+        const res = applyDisruptReduction(opp.score, opp.score - 15, opp.shields);
         return {
           self: null,
           opp: res.nextScore,
           blockedByShield: res.blockedByShield,
           detail: res.blockedByShield
-            ? `${opp.score} − 14 halved by Barrier → ${res.nextScore}`
-            : `max(0, ${opp.score} − 14) = ${res.nextScore}`,
-        };
-      },
-    },
-    {
-      id: 'div_2',
-      name: '÷2 Halve',
-      cost: 2,
-      category: 'disrupt',
-      targetMode: 'opp',
-      formula: '⌊y / 2⌋',
-      shortHint: 'Crushes runaway leads',
-      baseWeight: 3.2,
-      canPlay: (actor, opp) =>
-        opp.score >= 4 ? { ok: true } : { ok: false, reason: 'Requires opponent ≥ 4' },
-      preview: (actor, opp) => {
-        const raw = Math.floor(opp.score / 2);
-        const res = applyDisruptReduction(opp.score, raw, opp.shields);
-        return {
-          self: null,
-          opp: res.nextScore,
-          blockedByShield: res.blockedByShield,
-          detail: res.blockedByShield
-            ? `⌊${opp.score}/2⌋ halved by Barrier → ${res.nextScore}`
-            : `⌊${opp.score} / 2⌋ = ${res.nextScore}`,
+            ? `${opp.score} − 15 halved by Shield → ${res.nextScore}`
+            : `${opp.score} − 15 = ${res.nextScore}`,
         };
       },
     },
     {
       id: 'tax_25',
-      name: '−25% Tax',
+      name: 'Tax −25%',
+      symbol: '−25%',
       cost: 2,
       category: 'disrupt',
       targetMode: 'opp',
-      formula: '⌊y × 0.75⌋',
-      shortHint: 'Proportional late-game check',
-      baseWeight: 5.5,
+      formula: 'Foe − 25%',
+      baseWeight: 6,
       canPlay: (actor, opp) =>
-        opp.score >= 4 ? { ok: true } : { ok: false, reason: 'Requires opponent ≥ 4' },
+        opp.score >= 4 ? { ok: true } : { ok: false, reason: 'Needs foe ≥ 4' },
       preview: (actor, opp) => {
         const raw = Math.floor(opp.score * 0.75);
         const res = applyDisruptReduction(opp.score, raw, opp.shields);
@@ -389,22 +310,46 @@
           opp: res.nextScore,
           blockedByShield: res.blockedByShield,
           detail: res.blockedByShield
-            ? `⌊${opp.score}×0.75⌋ halved by Barrier → ${res.nextScore}`
-            : `⌊${opp.score} × 0.75⌋ = ${res.nextScore}`,
+            ? `${opp.score} − 25% halved by Shield → ${res.nextScore}`
+            : `${opp.score} × 0.75 = ${res.nextScore}`,
+        };
+      },
+    },
+    {
+      id: 'div_2',
+      name: 'Halve ÷2',
+      symbol: '÷2',
+      cost: 2,
+      category: 'disrupt',
+      targetMode: 'opp',
+      formula: 'Foe ÷ 2',
+      baseWeight: 3.2,
+      canPlay: (actor, opp) =>
+        opp.score >= 4 ? { ok: true } : { ok: false, reason: 'Needs foe ≥ 4' },
+      preview: (actor, opp) => {
+        const raw = Math.floor(opp.score / 2);
+        const res = applyDisruptReduction(opp.score, raw, opp.shields);
+        return {
+          self: null,
+          opp: res.nextScore,
+          blockedByShield: res.blockedByShield,
+          detail: res.blockedByShield
+            ? `${opp.score} ÷ 2 halved by Shield → ${res.nextScore}`
+            : `${opp.score} ÷ 2 = ${res.nextScore}`,
         };
       },
     },
     {
       id: 'root_drain',
-      name: '−√y Drain',
+      name: 'Root −√',
+      symbol: '−√y',
       cost: 1,
       category: 'disrupt',
       targetMode: 'opp',
-      formula: 'y − round(√y)',
-      shortHint: 'Efficient 1-AP percentage chip',
+      formula: 'Foe − √Foe',
       baseWeight: 7.5,
       canPlay: (actor, opp) =>
-        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Opponent is at 0' },
+        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Foe is at 0' },
       preview: (actor, opp) => {
         const loss = Math.round(Math.sqrt(opp.score));
         const res = applyDisruptReduction(opp.score, opp.score - loss, opp.shields);
@@ -413,185 +358,71 @@
           opp: res.nextScore,
           blockedByShield: res.blockedByShield,
           detail: res.blockedByShield
-            ? `${opp.score} − √${opp.score} halved by Barrier → ${res.nextScore}`
+            ? `${opp.score} − √${opp.score} halved by Shield → ${res.nextScore}`
             : `${opp.score} − √${opp.score} (≈${loss}) = ${res.nextScore}`,
         };
       },
     },
-    {
-      id: 'mod10_strip',
-      name: 'Mod 10 Strip',
-      cost: 1,
-      category: 'disrupt',
-      targetMode: 'opp',
-      formula: 'y − (y mod 10)',
-      shortHint: 'Snipes high ones digits & Prime setups',
-      baseWeight: 7,
-      canPlay: (actor, opp) =>
-        opp.score % 10 > 0
-          ? { ok: true }
-          : { ok: false, reason: 'Opponent ones digit is 0' },
-      preview: (actor, opp) => {
-        const rem = opp.score % 10;
-        const res = applyDisruptReduction(opp.score, opp.score - rem, opp.shields);
-        return {
-          self: null,
-          opp: res.nextScore,
-          blockedByShield: res.blockedByShield,
-          detail: res.blockedByShield
-            ? `${opp.score} − (${opp.score} mod 10) halved by Barrier → ${res.nextScore}`
-            : `${opp.score} − ${rem} = ${res.nextScore}`,
-        };
-      },
-    },
 
-    // --- TACTIC ---
+    // --- TACTIC (Board-wide, fixed behavior) ---
     {
-      id: 'nudge_5',
-      name: '±5 Nudge',
-      cost: 1,
-      category: 'tactic',
-      targetMode: 'dual',
-      formula: 'x + 5 or y − 5',
-      shortHint: 'Hit a prime, even, or spoil foe setup',
-      baseWeight: 10,
-      canPlay: (actor, opp, chosenTarget) => {
-        if (chosenTarget === 'opp' && opp.score === 0) {
-          return { ok: false, reason: 'Opponent is at 0' };
-        }
-        return { ok: true };
-      },
-      preview: (actor, opp, chosenTarget) => {
-        if (chosenTarget === 'opp') {
-          const res = applyDisruptReduction(opp.score, opp.score - 5, opp.shields);
-          return {
-            self: null,
-            opp: res.nextScore,
-            blockedByShield: res.blockedByShield,
-            detail: res.blockedByShield
-              ? `${opp.score} − 5 halved by Barrier → ${res.nextScore}`
-              : `${opp.score} − 5 = ${res.nextScore}`,
-          };
-        }
-        return {
-          self: actor.score + 5,
-          opp: null,
-          detail: `${actor.score} + 5 = ${actor.score + 5}`,
-        };
-      },
-    },
-    {
-      id: 'rev_digits',
-      name: 'Flip Last 2',
-      cost: 2,
-      category: 'tactic',
-      targetMode: 'dual',
-      formula: 'swap tens ↔ ones',
-      shortHint: 'Turn 19→91 on self, or 81→18 on foe',
-      baseWeight: 4.5,
-      canPlay: (actor, opp, chosenTarget) => {
-        if (chosenTarget === 'self') {
-          return actor.score >= 10
-            ? { ok: true }
-            : { ok: false, reason: 'Requires your score ≥ 10' };
-        }
-        if (chosenTarget === 'opp') {
-          return opp.score >= 10
-            ? { ok: true }
-            : { ok: false, reason: 'Requires opponent ≥ 10' };
-        }
-        return actor.score >= 10 || opp.score >= 10
-          ? { ok: true }
-          : { ok: false, reason: 'Requires a score ≥ 10' };
-      },
-      preview: (actor, opp, chosenTarget) => {
-        if (chosenTarget === 'opp') {
-          const flipped = flipLastTwo(opp.score);
-          if (flipped < opp.score) {
-            const res = applyDisruptReduction(opp.score, flipped, opp.shields);
-            return {
-              self: null,
-              opp: res.nextScore,
-              blockedByShield: res.blockedByShield,
-              detail: res.blockedByShield
-                ? `flip(${opp.score})→${flipped} halved by Barrier → ${res.nextScore}`
-                : `flip(${opp.score}) = ${res.nextScore}`,
-            };
-          }
-          return {
-            self: null,
-            opp: flipped,
-            detail: `flip(${opp.score}) = ${flipped}`,
-          };
-        }
-        const flipped = flipLastTwo(actor.score);
-        return {
-          self: flipped,
-          opp: null,
-          detail: `flip(${actor.score}) = ${flipped}`,
-        };
-      },
-    },
-    {
-      id: 'swap_ones',
-      name: 'Swap Ones',
+      id: 'steal_6',
+      name: 'Steal 6',
+      symbol: '+6 / −6',
       cost: 1,
       category: 'tactic',
       targetMode: 'board',
-      formula: 'swap (x mod 10, y mod 10)',
-      shortHint: 'Steal a high ones digit for combos',
-      baseWeight: 6.5,
+      formula: 'You +6, Foe −6',
+      baseWeight: 7.5,
       canPlay: (actor, opp) =>
-        actor.score % 10 !== opp.score % 10
-          ? { ok: true }
-          : { ok: false, reason: 'Ones digits are identical' },
+        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Foe is at 0' },
       preview: (actor, opp) => {
-        const aOnes = actor.score % 10;
-        const bOnes = opp.score % 10;
-        const nextSelf = actor.score - aOnes + bOnes;
-        const nextOpp = opp.score - bOnes + aOnes;
+        const res = applyDisruptReduction(opp.score, opp.score - 6, opp.shields);
         return {
-          self: nextSelf,
-          opp: nextOpp,
-          detail: `Swap ones (${aOnes} ↔ ${bOnes}): ${nextSelf} vs ${nextOpp}`,
+          self: actor.score + 6,
+          opp: res.nextScore,
+          blockedByShield: res.blockedByShield,
+          detail: res.blockedByShield
+            ? `You +6 (${actor.score + 6}), Foe −3 shielded (${res.nextScore})`
+            : `You +6 (${actor.score + 6}), Foe −6 (${res.nextScore})`,
         };
       },
     },
     {
       id: 'arith_mean',
-      name: 'Mean (A+B)/2',
+      name: 'Average',
+      symbol: '(A+B)÷2',
       cost: 2,
       category: 'tactic',
       targetMode: 'board',
-      formula: 'Both → ⌊(A + B) / 2⌋',
-      shortHint: 'Equalizes the board instantly',
-      baseWeight: 4.0,
+      formula: 'Both → Average',
+      baseWeight: 4.5,
       canPlay: (actor, opp) =>
         Math.abs(actor.score - opp.score) >= 4
           ? { ok: true }
-          : { ok: false, reason: 'Scores already within 3 pts' },
+          : { ok: false, reason: 'Scores within 3 pts' },
       preview: (actor, opp) => {
         const m = Math.floor((actor.score + opp.score) / 2);
         return {
           self: m,
           opp: m,
-          detail: `⌊(${actor.score} + ${opp.score}) / 2⌋ = ${m} each`,
+          detail: `(${actor.score} + ${opp.score}) ÷ 2 = ${m} each`,
         };
       },
     },
     {
       id: 'gap_transfer',
-      name: 'Gap Steal ⅓',
+      name: 'Catch-Up ⅓',
+      symbol: '⅓ GAP',
       cost: 2,
       category: 'tactic',
       targetMode: 'board',
-      formula: 'transfer ⌊|A−B|/3⌋',
-      shortHint: 'Transfers ⅓ of the gap from leader to trailer',
-      baseWeight: 4.5,
+      formula: 'Trailer steals ⅓ gap',
+      baseWeight: 4.8,
       canPlay: (actor, opp) =>
         Math.abs(actor.score - opp.score) >= 6
           ? { ok: true }
-          : { ok: false, reason: 'Gap must be ≥ 6 pts' },
+          : { ok: false, reason: 'Gap must be ≥ 6' },
       preview: (actor, opp) => {
         const shift = Math.floor(Math.abs(actor.score - opp.score) / 3);
         if (actor.score < opp.score) {
@@ -604,41 +435,57 @@
         return {
           self: actor.score - shift,
           opp: opp.score + shift,
-          detail: `Leader yields ${shift}: ${actor.score - shift} vs ${opp.score + shift}`,
+          detail: `Yield ${shift}: ${actor.score - shift} vs ${opp.score + shift}`,
         };
       },
     },
+    {
+      id: 'both_plus_8',
+      name: 'Shared +8',
+      symbol: '+8 ALL',
+      cost: 1,
+      category: 'tactic',
+      targetMode: 'board',
+      formula: 'Both + 8',
+      baseWeight: 6.5,
+      canPlay: () => ({ ok: true }),
+      preview: (actor, opp) => ({
+        self: actor.score + 8,
+        opp: opp.score + 8,
+        detail: `Both +8 → ${actor.score + 8} vs ${opp.score + 8}`,
+      }),
+    },
 
-    // --- GUARD / UTILITY ---
+    // --- GUARD / UTILITY (Self) ---
     {
       id: 'barrier',
-      name: '|x| Barrier',
+      name: 'Shield +3',
+      symbol: '½ HIT',
       cost: 1,
       category: 'guard',
       targetMode: 'self',
-      formula: '+3 & ½ next hit',
-      shortHint: 'Halves next Disruptor loss (max 2 stacks)',
-      baseWeight: 7,
+      formula: 'You +3 & ½ next hit',
+      baseWeight: 7.5,
       canPlay: (actor) =>
         actor.shields < 2
           ? { ok: true }
-          : { ok: false, reason: 'Barrier already at max (2)' },
+          : { ok: false, reason: 'Shield max (2)' },
       preview: (actor) => ({
         self: actor.score + 3,
         opp: null,
         grantShield: 1,
-        detail: `${actor.score} + 3 = ${actor.score + 3} & +1 Barrier`,
+        detail: `${actor.score} + 3 = ${actor.score + 3} & +1 Shield`,
       }),
     },
     {
       id: 'cycle_4',
-      name: 'Cycle +4',
+      name: 'Draw +4',
+      symbol: '+4 · +1',
       cost: 1,
       category: 'guard',
       targetMode: 'self',
-      formula: 'x + 4 & draw +1',
-      shortHint: 'Gain +4 and immediately draw a card',
-      baseWeight: 8,
+      formula: 'You +4 & draw 1',
+      baseWeight: 8.5,
       canPlay: () => ({ ok: true }),
       preview: (actor) => ({
         self: actor.score + 4,
@@ -654,9 +501,6 @@
   OpDeck.Cards = {
     CARDS,
     CARD_BY_ID,
-    isPrime,
-    sumDigits,
-    flipLastTwo,
     clampScore,
     applyDisruptReduction,
   };

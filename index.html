@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OpDeck — Tactical Math Card Duel</title>
+  <title>OpDeck — Math Card Table</title>
   <link rel="stylesheet" href="styles.css" />
   <script defer src="src/cards.js"></script>
   <script defer src="src/director.js"></script>
@@ -12,11 +12,11 @@
   <script defer src="src/ui.js"></script>
 </head>
 <body>
-  <div class="app-shell">
+  <div class="room-wrap">
     <header class="topbar">
       <div class="brand-group">
         <span class="brand-mark" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <rect x="3" y="4" width="14" height="17" rx="2" />
             <path d="M8 10h4M10 8v4M17 7l4 1v12a2 2 0 0 1-2 2h-9" />
           </svg>
@@ -44,125 +44,129 @@
         </label>
 
         <button id="btn-rules" type="button" class="btn-ghost">Rules</button>
-        <button id="btn-new-match" type="button" class="btn-secondary">New Match</button>
+        <button id="btn-new-match" type="button" class="btn-secondary">New Deal</button>
       </div>
     </header>
 
-    <main class="tabletop">
-      <section class="arena" aria-label="Scoreboard and target selection">
-        <div id="panel-p0" class="player-panel" role="button" tabindex="-1" aria-label="Player 1 score panel">
-          <div class="panel-head">
-            <div class="player-id">
-              <span id="p0-name" class="player-name">You</span>
-              <span id="p0-turn-badge" class="turn-tag">Active</span>
+    <main class="table-rail">
+      <div class="table-felt">
+        <!-- Opponent Seat -->
+        <section class="seat seat-opp" aria-label="Opponent seat">
+          <div id="panel-p1" class="placard">
+            <div class="placard-head">
+              <div class="player-id">
+                <span id="p1-name" class="player-name">Axiom</span>
+                <span id="p1-turn-badge" class="turn-tag" hidden>Thinking…</span>
+              </div>
+              <div id="p1-shields" class="shield-badge" hidden>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+                <span id="p1-shield-text" class="tabular">Shield ×1</span>
+              </div>
             </div>
-            <div id="p0-shields" class="shield-badge" hidden>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              </svg>
-              <span id="p0-shield-text" class="tabular">Barrier ×1</span>
+            <div class="score-row">
+              <span class="score-display tabular" id="p1-score">0</span>
+              <span class="score-goal tabular" id="p1-goal">/ 100</span>
+              <span id="p1-preview" class="preview-pill tabular" hidden></span>
             </div>
-          </div>
-
-          <div class="score-row">
-            <div class="score-display tabular" id="p0-score">0</div>
-            <div class="score-goal tabular" id="p0-goal">/ 100</div>
-          </div>
-
-          <div class="progress-track" aria-hidden="true">
-            <div id="p0-progress" class="progress-fill"></div>
-          </div>
-
-          <div class="panel-foot">
-            <div id="p0-traits" class="trait-row"></div>
-            <div id="p0-preview" class="preview-pill tabular" hidden></div>
-          </div>
-        </div>
-
-        <div id="panel-p1" class="player-panel" role="button" tabindex="-1" aria-label="Opponent score panel">
-          <div class="panel-head">
-            <div class="player-id">
-              <span id="p1-name" class="player-name">Axiom</span>
-              <span id="p1-turn-badge" class="turn-tag" hidden>Thinking…</span>
-            </div>
-            <div id="p1-shields" class="shield-badge" hidden>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              </svg>
-              <span id="p1-shield-text" class="tabular">Barrier ×1</span>
+            <div class="progress-track" aria-hidden="true">
+              <div id="p1-progress" class="progress-fill progress-opp"></div>
             </div>
           </div>
 
-          <div class="score-row">
-            <div class="score-display tabular" id="p1-score">0</div>
-            <div class="score-goal tabular" id="p1-goal">/ 100</div>
+          <div id="opp-hand-fan" class="opp-hand-fan" aria-label="Opponent hand"></div>
+        </section>
+
+        <!-- Center Felt Arena -->
+        <section class="felt-center" aria-label="Card table center">
+          <div class="deck-pile" aria-hidden="true">
+            <div class="card-back deck-layer-2"></div>
+            <div class="card-back deck-layer-1"></div>
+            <div class="card-back deck-top">
+              <span class="deck-mark">OP</span>
+            </div>
           </div>
 
-          <div class="progress-track" aria-hidden="true">
-            <div id="p1-progress" class="progress-fill progress-opp"></div>
+          <div class="play-mat">
+            <div id="played-slot" class="played-slot">
+              <div class="slot-empty">Play a card onto the felt</div>
+            </div>
+            <div id="last-equation" class="last-equation">
+              Hover any card to preview the math; click to play.
+            </div>
           </div>
 
-          <div class="panel-foot">
-            <div id="p1-traits" class="trait-row"></div>
-            <div id="p1-preview" class="preview-pill tabular" hidden></div>
+          <div class="dealer-controls">
+            <div class="ap-cluster">
+              <span class="ap-label">Energy</span>
+              <div id="ap-pips" class="ap-pips" aria-hidden="true"></div>
+              <span id="ap-text" class="ap-text tabular">1 / 1 AP</span>
+            </div>
+            <button id="btn-end-turn" type="button" class="btn-primary">End Turn (E)</button>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section class="command-strip" aria-label="Turn controls and equation preview">
-        <div class="ap-cluster">
-          <span class="ap-label">Energy</span>
-          <div id="ap-pips" class="ap-pips" aria-hidden="true"></div>
-          <span id="ap-text" class="ap-text tabular">1 / 1 AP</span>
-        </div>
+        <!-- Player Seat -->
+        <section class="seat seat-self" aria-label="Your seat">
+          <div id="panel-p0" class="placard is-active">
+            <div class="placard-head">
+              <div class="player-id">
+                <span id="p0-name" class="player-name">You</span>
+                <span id="p0-turn-badge" class="turn-tag">Your Turn</span>
+              </div>
+              <div id="p0-shields" class="shield-badge" hidden>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+                <span id="p0-shield-text" class="tabular">Shield ×1</span>
+              </div>
+            </div>
+            <div class="score-row">
+              <span class="score-display tabular" id="p0-score">0</span>
+              <span class="score-goal tabular" id="p0-goal">/ 100</span>
+              <span id="p0-preview" class="preview-pill tabular" hidden></span>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+              <div id="p0-progress" class="progress-fill"></div>
+            </div>
+          </div>
 
-        <div id="prompt-text" class="prompt-text">
-          Select a math card below (keys 1–5) to preview its equation.
-        </div>
-
-        <div class="action-buttons">
-          <button id="btn-play-self" type="button" class="btn-target" hidden>Apply to Self</button>
-          <button id="btn-play-opp" type="button" class="btn-target btn-target-opp" hidden>Apply to Foe</button>
-          <button id="btn-play-board" type="button" class="btn-target" hidden>Apply to Board</button>
-          <button id="btn-cancel-select" type="button" class="btn-ghost" hidden>Cancel</button>
-          <button id="btn-end-turn" type="button" class="btn-primary">End Turn (E)</button>
-        </div>
-      </section>
-
-      <section class="hand-section" aria-label="Your hand">
-        <div id="privacy-gate" class="privacy-gate" hidden>
-          <p id="privacy-label" class="privacy-label">Pass device to Player 2 before revealing cards.</p>
-          <button id="btn-reveal-hand" type="button" class="btn-primary">Reveal Hand</button>
-        </div>
-
-        <div id="hand-grid" class="hand-grid" role="list"></div>
-      </section>
-
-      <section class="log-section" aria-label="Equation history">
-        <div class="log-header">
-          <h2 class="log-title">Equation Log</h2>
-          <span id="log-count" class="log-count tabular">0 plays</span>
-        </div>
-        <ol id="history-list" class="history-list"></ol>
-      </section>
+          <div class="hand-area">
+            <div id="privacy-gate" class="privacy-gate" hidden>
+              <p id="privacy-label" class="privacy-label">Pass device to Player 2 before revealing cards.</p>
+              <button id="btn-reveal-hand" type="button" class="btn-primary">Reveal Hand</button>
+            </div>
+            <div id="hand-grid" class="hand-fan" role="list"></div>
+          </div>
+        </section>
+      </div>
     </main>
+
+    <details class="log-drawer">
+      <summary class="log-summary">
+        <span>Table Log</span>
+        <span id="log-count" class="log-count tabular">0 plays</span>
+      </summary>
+      <ol id="history-list" class="history-list"></ol>
+    </details>
 
     <div id="sr-announcer" class="sr-only" aria-live="polite"></div>
   </div>
 
   <dialog id="modal-rules" class="dialog-box" aria-labelledby="rules-heading">
     <div class="dialog-head">
-      <h2 id="rules-heading">How OpDeck Works</h2>
+      <h2 id="rules-heading">Table Rules</h2>
       <button id="btn-close-rules" type="button" class="btn-ghost">Close</button>
     </div>
     <div class="dialog-body">
       <p>Both players start at <strong>0</strong>. First player to reach the goal score (default <strong>100</strong>) wins. Landing squarely on the goal awards an <strong>Exact Hit</strong>.</p>
       <ul class="rule-list">
-        <li><strong>Energy (AP):</strong> Turn 1 opens with <strong>1 AP</strong> to balance first-move tempo; every turn after grants <strong>2 AP</strong>. Combine two 1-AP cards for math combos.</li>
+        <li><strong>One-Click Play:</strong> Each card shows who it affects (<em>You</em>, <em>Foe</em>, or <em>Both</em>). Hover to preview the new score, click to play it onto the felt.</li>
+        <li><strong>Energy (AP):</strong> Turn 1 opens with <strong>1 AP</strong> to keep the opening fair; every turn after grants <strong>2 AP</strong>.</li>
         <li><strong>Hand Refresh:</strong> Your hand refills to 5 cards at the start of every turn.</li>
-        <li><strong>Math Tags:</strong> Cards like <em>Prime +15</em>, <em>Even 4!−6</em>, and <em>Ones +4</em> reward setting up your score's parity, primality, or ones digit before striking.</li>
-        <li><strong>|x| Barrier:</strong> Halves the point loss from the next opponent Disruptor card (stacks up to 2).</li>
-        <li><strong>Shortcuts:</strong> Keys <code>1–5</code> select cards, <code>S</code> / <code>O</code> choose target, <code>Enter</code> confirms, <code>E</code> ends turn.</li>
+        <li><strong>Shield +3:</strong> Adds +3 now and halves the loss from the next opponent attack (stacks up to 2).</li>
+        <li><strong>Shortcuts:</strong> Press <code>1–5</code> to play a card directly, or <code>E</code> to end your turn.</li>
       </ul>
     </div>
   </dialog>
@@ -181,8 +185,8 @@
       </div>
     </div>
     <div class="dialog-foot">
-      <button id="btn-result-close" type="button" class="btn-ghost">Inspect Board</button>
-      <button id="btn-play-again" type="button" class="btn-primary">Play Again</button>
+      <button id="btn-result-close" type="button" class="btn-ghost">Inspect Table</button>
+      <button id="btn-play-again" type="button" class="btn-primary">Deal Again</button>
     </div>
   </dialog>
 </body>

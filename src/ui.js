@@ -3,21 +3,21 @@
 
   const { Cards, Engine, AI } = window.OpDeck;
 
-  const CATEGORY_META = {
-    boost: { label: 'Boost', cls: 'cat-boost' },
-    disrupt: { label: 'Disrupt', cls: 'cat-disrupt' },
-    tactic: { label: 'Tactic', cls: 'cat-tactic' },
-    guard: { label: 'Guard', cls: 'cat-guard' },
+  const SUIT_META = {
+    boost: { label: 'You', cls: 'suit-boost' },
+    disrupt: { label: 'Foe', cls: 'suit-disrupt' },
+    tactic: { label: 'Both', cls: 'suit-tactic' },
+    guard: { label: 'Guard', cls: 'suit-guard' },
   };
 
-  function makeCategoryIcon(category) {
+  function makeSuitIcon(category) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('width', '14');
-    svg.setAttribute('height', '14');
+    svg.setAttribute('width', '12');
+    svg.setAttribute('height', '12');
     svg.setAttribute('viewBox', '0 0 24 24');
     svg.setAttribute('fill', 'none');
     svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '2.3');
+    svg.setAttribute('stroke-width', '2.5');
     svg.setAttribute('stroke-linecap', 'round');
     svg.setAttribute('stroke-linejoin', 'round');
     svg.setAttribute('aria-hidden', 'true');
@@ -37,7 +37,8 @@
   }
 
   let state = Engine.createMatch({ mode: 'ai', targetScore: 100 });
-  let selectedCardUid = null;
+  let hoveredCardUid = null;
+  let lastPlayedCard = null;
   let aiBusy = false;
   let privacyPending = false;
   let resultShown = false;
@@ -57,16 +58,14 @@
     scores: [document.getElementById('p0-score'), document.getElementById('p1-score')],
     goals: [document.getElementById('p0-goal'), document.getElementById('p1-goal')],
     progress: [document.getElementById('p0-progress'), document.getElementById('p1-progress')],
-    traits: [document.getElementById('p0-traits'), document.getElementById('p1-traits')],
     previews: [document.getElementById('p0-preview'), document.getElementById('p1-preview')],
+
+    oppHandFan: document.getElementById('opp-hand-fan'),
+    playedSlot: document.getElementById('played-slot'),
+    lastEquation: document.getElementById('last-equation'),
 
     apPips: document.getElementById('ap-pips'),
     apText: document.getElementById('ap-text'),
-    promptText: document.getElementById('prompt-text'),
-    btnPlaySelf: document.getElementById('btn-play-self'),
-    btnPlayOpp: document.getElementById('btn-play-opp'),
-    btnPlayBoard: document.getElementById('btn-play-board'),
-    btnCancelSelect: document.getElementById('btn-cancel-select'),
     btnEndTurn: document.getElementById('btn-end-turn'),
 
     privacyGate: document.getElementById('privacy-gate'),
@@ -98,46 +97,24 @@
     return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
-  function getSelectedCard() {
-    if (!selectedCardUid) return null;
-    const actor = state.players[state.activeIndex];
-    return actor.hand.find((c) => c.uid === selectedCardUid) || null;
-  }
-
-  function startNewMatch() {
-    const mode = els.modeSelect.value;
-    const targetScore = Number(els.targetSelect.value) || 100;
-    aiBusy = false;
-    selectedCardUid = null;
-    privacyPending = false;
-    resultShown = false;
-    if (els.modalResult.open) els.modalResult.close();
-    state = Engine.createMatch({ mode, targetScore });
-    announce(`New match started. Goal ${targetScore} points.`);
-    render();
-  }
-
   function formatDelta(delta) {
     if (delta > 0) return `+${delta}`;
     if (delta < 0) return `${delta}`;
     return '±0';
   }
 
-  function renderTraits(container, score) {
-    container.replaceChildren();
-    const chips = [];
-    if (Cards.isPrime(score)) {
-      chips.push({ text: 'Prime', cls: 'trait-chip is-prime' });
-    }
-    chips.push({ text: score % 2 === 0 ? 'Even' : 'Odd', cls: 'trait-chip' });
-    chips.push({ text: `Ones: ${score % 10}`, cls: 'trait-chip tabular' });
-
-    for (const c of chips) {
-      const span = document.createElement('span');
-      span.className = c.cls;
-      span.textContent = c.text;
-      container.appendChild(span);
-    }
+  function startNewMatch() {
+    const mode = els.modeSelect.value;
+    const targetScore = Number(els.targetSelect.value) || 100;
+    aiBusy = false;
+    hoveredCardUid = null;
+    lastPlayedCard = null;
+    privacyPending = false;
+    resultShown = false;
+    if (els.modalResult.open) els.modalResult.close();
+    state = Engine.createMatch({ mode, targetScore });
+    announce(`New deal started. Goal ${targetScore} points.`);
+    render();
   }
 
   function renderPreviewBadge(el, beforeScore, nextScore) {
@@ -147,54 +124,44 @@
     }
     const delta = nextScore - beforeScore;
     el.hidden = false;
-    el.textContent = `${beforeScore} → ${nextScore} (${formatDelta(delta)})`;
+    el.textContent = `→ ${nextScore} (${formatDelta(delta)})`;
     el.className = 'preview-pill tabular';
     if (delta > 0) el.classList.add('is-gain');
     else if (delta < 0) el.classList.add('is-loss');
   }
 
-  function renderPanels() {
-    const target = state.config.targetScore;
+  function updateHoverPreviews() {
     const active = state.activeIndex;
-    const selCard = getSelectedCard();
-    const selDef = selCard ? Cards.CARD_BY_ID[selCard.id] : null;
-    const validTargets = selDef ? Engine.resolveTargetsForCard(selDef) : [];
-    const actor = state.players[active];
-    const opp = state.players[1 - active];
-
-    // Precompute preview values for active player & opponent panels
     const panelPreviews = [null, null];
-    const panelTargetable = [false, false];
 
-    if (selDef && !aiBusy && !privacyPending && state.winnerIndex === null) {
-      if (validTargets.includes('self')) {
-        const res = Engine.getPlayPreview(state, active, selCard.uid, 'self');
+    if (hoveredCardUid && !aiBusy && !privacyPending && state.winnerIndex === null) {
+      const actor = state.players[active];
+      const card = actor.hand.find((c) => c.uid === hoveredCardUid);
+      if (card) {
+        const def = Cards.CARD_BY_ID[card.id];
+        const res = Engine.getPlayPreview(state, active, card.uid, def.targetMode);
         if (res.ok) {
-          panelPreviews[active] = res.preview.self;
-          panelTargetable[active] = true;
-        }
-      }
-      if (validTargets.includes('opp')) {
-        const res = Engine.getPlayPreview(state, active, selCard.uid, 'opp');
-        if (res.ok) {
-          panelPreviews[1 - active] = res.preview.opp;
-          panelTargetable[1 - active] = true;
-        }
-      }
-      if (validTargets.includes('board')) {
-        const res = Engine.getPlayPreview(state, active, selCard.uid, 'board');
-        if (res.ok) {
-          panelPreviews[active] = res.preview.self;
-          panelPreviews[1 - active] = res.preview.opp;
-          panelTargetable[0] = true;
-          panelTargetable[1] = true;
+          if (res.preview.self !== null && res.preview.self !== undefined) {
+            panelPreviews[active] = res.preview.self;
+          }
+          if (res.preview.opp !== null && res.preview.opp !== undefined) {
+            panelPreviews[1 - active] = res.preview.opp;
+          }
         }
       }
     }
 
     for (let i = 0; i < 2; i++) {
+      renderPreviewBadge(els.previews[i], state.players[i].score, panelPreviews[i]);
+    }
+  }
+
+  function renderPanels() {
+    const target = state.config.targetScore;
+    const active = state.activeIndex;
+
+    for (let i = 0; i < 2; i++) {
       const p = state.players[i];
-      const panel = els.panels[i];
       els.names[i].textContent = p.name;
       els.scores[i].textContent = String(p.score);
       els.goals[i].textContent = `/ ${target}`;
@@ -204,7 +171,7 @@
 
       if (p.shields > 0) {
         els.shieldsWrap[i].hidden = false;
-        els.shieldsText[i].textContent = `Barrier ×${p.shields}`;
+        els.shieldsText[i].textContent = `Shield ×${p.shields}`;
       } else {
         els.shieldsWrap[i].hidden = true;
       }
@@ -219,17 +186,85 @@
         els.turnBadges[i].hidden = true;
       }
 
-      panel.classList.toggle('is-active', active === i && state.winnerIndex === null);
-      panel.classList.toggle('is-winner', state.winnerIndex === i);
-      panel.classList.toggle('is-targetable', panelTargetable[i]);
-      panel.tabIndex = panelTargetable[i] ? 0 : -1;
-
-      renderTraits(els.traits[i], p.score);
-      renderPreviewBadge(els.previews[i], p.score, panelPreviews[i]);
+      els.panels[i].classList.toggle('is-active', active === i && state.winnerIndex === null);
+      els.panels[i].classList.toggle('is-winner', state.winnerIndex === i);
     }
+
+    // Opponent face-down fan (always shows non-active or P1 card backs)
+    const oppIndex = state.config.mode === 'ai' ? 1 : 1 - active;
+    const oppCount = state.players[oppIndex].hand.length;
+    els.oppHandFan.replaceChildren();
+    for (let i = 0; i < oppCount; i++) {
+      const back = document.createElement('div');
+      back.className = 'card-back';
+      els.oppHandFan.appendChild(back);
+    }
+
+    updateHoverPreviews();
   }
 
-  function renderCommandStrip() {
+  function buildCardFace(card, opts = {}) {
+    const { isTableCard = false, hotkey = null, footerText = '', blocked = false } = opts;
+    const meta = SUIT_META[card.category] || SUIT_META.tactic;
+
+    const el = document.createElement(isTableCard ? 'div' : 'button');
+    if (!isTableCard) el.type = 'button';
+    el.className = 'play-card' + (isTableCard ? ' is-table-card' : '');
+
+    const inner = document.createElement('div');
+    inner.className = 'play-card-inner';
+
+    const top = document.createElement('div');
+    top.className = 'card-corner-top';
+
+    const suit = document.createElement('span');
+    suit.className = `card-suit ${meta.cls}`;
+    suit.appendChild(makeSuitIcon(card.category));
+    const suitLabel = document.createElement('span');
+    suitLabel.textContent = meta.label;
+    suit.appendChild(suitLabel);
+
+    const ap = document.createElement('span');
+    ap.className = 'card-ap tabular';
+    ap.textContent = `${card.cost} AP`;
+    top.append(suit, ap);
+
+    const center = document.createElement('div');
+    center.className = 'card-center';
+
+    const sym = document.createElement('div');
+    sym.className = 'card-symbol tabular';
+    sym.textContent = card.symbol;
+
+    const title = document.createElement('div');
+    title.className = 'card-title';
+    title.textContent = card.name;
+    center.append(sym, title);
+
+    const rule = document.createElement('div');
+    rule.className = 'card-rule tabular' + (blocked ? ' is-blocked' : '');
+    rule.textContent = footerText || card.formula;
+
+    inner.append(top, center, rule);
+
+    if (!isTableCard && hotkey !== null) {
+      const bot = document.createElement('div');
+      bot.className = 'card-corner-bot';
+      const f = document.createElement('span');
+      f.className = 'card-hotkey';
+      f.textContent = card.formula;
+      const k = document.createElement('span');
+      k.className = 'card-hotkey';
+      k.textContent = `[${hotkey}]`;
+      bot.append(f, k);
+      inner.appendChild(bot);
+    }
+
+    el.appendChild(inner);
+    return el;
+  }
+
+  function renderCenterTable() {
     const turnMaxAp =
       state.turn === 1 && state.activeIndex === 0 ? 1 : state.config.startingAp;
     els.apPips.replaceChildren();
@@ -238,110 +273,34 @@
       pip.className = 'ap-pip' + (i < state.ap ? ' is-full' : '');
       els.apPips.appendChild(pip);
     }
-
-    const turnLabel =
+    els.apText.textContent =
       state.turn === 1 && state.activeIndex === 0
-        ? `${state.ap} / 1 AP (Turn 1 opener)`
+        ? `${state.ap} / 1 AP (Opener)`
         : `${state.ap} / ${turnMaxAp} AP`;
-    els.apText.textContent = turnLabel;
 
-    const selCard = getSelectedCard();
-    els.btnPlaySelf.hidden = true;
-    els.btnPlayOpp.hidden = true;
-    els.btnPlayBoard.hidden = true;
-    els.btnCancelSelect.hidden = true;
+    els.btnEndTurn.disabled = aiBusy || privacyPending || state.winnerIndex !== null;
 
-    if (state.winnerIndex !== null) {
-      const winner = state.players[state.winnerIndex];
-      els.promptText.textContent = `${winner.name} wins ${winner.score} to ${state.players[1 - state.winnerIndex].score}.`;
-      els.btnEndTurn.disabled = true;
-      return;
-    }
-
-    if (aiBusy) {
-      els.promptText.textContent = 'Axiom is evaluating operations…';
-      els.btnEndTurn.disabled = true;
-      return;
-    }
-
-    if (privacyPending) {
-      els.promptText.textContent = `Hand hidden for ${state.players[state.activeIndex].name}.`;
-      els.btnEndTurn.disabled = true;
-      return;
-    }
-
-    els.btnEndTurn.disabled = false;
-
-    if (!selCard) {
-      if (state.ap === 0) {
-        els.promptText.textContent = '0 AP left — click End Turn (E) to continue.';
-      } else if (state.suddenDeath) {
-        els.promptText.textContent = 'Sudden Death! Break the tie above the goal to win.';
-      } else {
-        els.promptText.textContent = 'Select a card (1–5) to preview its math, then pick a target.';
-      }
-      return;
-    }
-
-    const def = Cards.CARD_BY_ID[selCard.id];
-    const validTargets = Engine.resolveTargetsForCard(def);
-    els.btnCancelSelect.hidden = false;
-
-    if (validTargets.includes('board')) {
-      const res = Engine.getPlayPreview(state, state.activeIndex, selCard.uid, 'board');
-      els.promptText.textContent = res.ok ? res.preview.detail : res.reason;
-      els.btnPlayBoard.hidden = false;
-      els.btnPlayBoard.disabled = !res.ok;
-      return;
-    }
-
-    if (validTargets.includes('self') && validTargets.includes('opp')) {
-      const selfRes = Engine.getPlayPreview(state, state.activeIndex, selCard.uid, 'self');
-      const oppRes = Engine.getPlayPreview(state, state.activeIndex, selCard.uid, 'opp');
-      els.promptText.textContent = `Choose target for ${selCard.name} (S = Self, O = Foe), or click a score panel.`;
-      els.btnPlaySelf.hidden = false;
-      els.btnPlaySelf.disabled = !selfRes.ok;
-      els.btnPlaySelf.textContent = `Self (${selfRes.ok ? selfRes.preview.self : selfRes.reason})`;
-      els.btnPlayOpp.hidden = false;
-      els.btnPlayOpp.disabled = !oppRes.ok;
-      els.btnPlayOpp.textContent = `${state.players[1 - state.activeIndex].name} (${oppRes.ok ? oppRes.preview.opp : oppRes.reason})`;
-      return;
-    }
-
-    const onlyTarget = validTargets[0];
-    const res = Engine.getPlayPreview(state, state.activeIndex, selCard.uid, onlyTarget);
-    els.promptText.textContent = res.ok ? res.preview.detail : res.reason;
-    if (onlyTarget === 'self') {
-      els.btnPlaySelf.hidden = false;
-      els.btnPlaySelf.disabled = !res.ok;
-      els.btnPlaySelf.textContent = `Play on ${state.players[state.activeIndex].name}`;
+    els.playedSlot.replaceChildren();
+    if (!lastPlayedCard) {
+      const empty = document.createElement('div');
+      empty.className = 'slot-empty';
+      empty.textContent = 'Play a card onto the felt';
+      els.playedSlot.appendChild(empty);
+      els.lastEquation.textContent = 'Hover a card to preview scores; click to play.';
     } else {
-      els.btnPlayOpp.hidden = false;
-      els.btnPlayOpp.disabled = !res.ok;
-      els.btnPlayOpp.textContent = `Play on ${state.players[1 - state.activeIndex].name}`;
+      els.playedSlot.appendChild(
+        buildCardFace(lastPlayedCard.card, { isTableCard: true })
+      );
+      els.lastEquation.textContent = `${lastPlayedCard.actorName}: ${lastPlayedCard.detail}`;
     }
   }
 
   function describeCardEffect(cardInst, actorIndex) {
     const def = Cards.CARD_BY_ID[cardInst.id];
-    const targets = Engine.resolveTargetsForCard(def);
-
     if (state.ap < cardInst.cost) {
       return { playable: false, text: `Needs ${cardInst.cost} AP`, blocked: true };
     }
-
-    if (targets.length === 2) {
-      const s = Engine.getPlayPreview(state, actorIndex, cardInst.uid, 'self');
-      const o = Engine.getPlayPreview(state, actorIndex, cardInst.uid, 'opp');
-      if (!s.ok && !o.ok) {
-        return { playable: false, text: s.reason, blocked: true };
-      }
-      const sPart = s.ok ? `Self→${s.preview.self}` : 'Self N/A';
-      const oPart = o.ok ? `Foe→${o.preview.opp}` : 'Foe N/A';
-      return { playable: true, text: `${sPart} · ${oPart}`, blocked: false };
-    }
-
-    const res = Engine.getPlayPreview(state, actorIndex, cardInst.uid, targets[0]);
+    const res = Engine.getPlayPreview(state, actorIndex, cardInst.uid, def.targetMode);
     if (!res.ok) {
       return { playable: false, text: res.reason, blocked: true };
     }
@@ -366,64 +325,40 @@
     const interactive = !aiBusy && !actor.isAi && state.winnerIndex === null;
 
     actor.hand.forEach((card, idx) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'op-card';
-      btn.setAttribute('role', 'listitem');
-      if (card.uid === selectedCardUid) {
-        btn.classList.add('is-selected');
-      }
-
       const effect = describeCardEffect(card, active);
-      btn.disabled = !interactive || !effect.playable;
+      const cardEl = buildCardFace(card, {
+        isTableCard: false,
+        hotkey: idx + 1,
+        footerText: effect.blocked ? effect.text : card.formula,
+        blocked: effect.blocked,
+      });
 
-      const meta = CATEGORY_META[card.category] || CATEGORY_META.tactic;
+      cardEl.setAttribute('role', 'listitem');
+      cardEl.disabled = !interactive || !effect.playable;
 
-      const top = document.createElement('div');
-      top.className = 'card-top';
+      cardEl.addEventListener('mouseenter', () => {
+        hoveredCardUid = card.uid;
+        updateHoverPreviews();
+      });
+      cardEl.addEventListener('mouseleave', () => {
+        if (hoveredCardUid === card.uid) {
+          hoveredCardUid = null;
+          updateHoverPreviews();
+        }
+      });
+      cardEl.addEventListener('focus', () => {
+        hoveredCardUid = card.uid;
+        updateHoverPreviews();
+      });
+      cardEl.addEventListener('blur', () => {
+        if (hoveredCardUid === card.uid) {
+          hoveredCardUid = null;
+          updateHoverPreviews();
+        }
+      });
 
-      const cat = document.createElement('span');
-      cat.className = `cat-badge ${meta.cls}`;
-      cat.appendChild(makeCategoryIcon(card.category));
-      const catText = document.createElement('span');
-      catText.textContent = meta.label;
-      cat.appendChild(catText);
-
-      const cost = document.createElement('span');
-      cost.className = 'cost-pill tabular';
-      cost.textContent = `${card.cost} AP`;
-
-      top.append(cat, cost);
-
-      const main = document.createElement('div');
-      main.className = 'card-main';
-
-      const name = document.createElement('div');
-      name.className = 'card-name';
-      name.textContent = card.name;
-
-      const formula = document.createElement('div');
-      formula.className = 'card-formula';
-      formula.textContent = card.formula;
-
-      main.append(name, formula);
-
-      const foot = document.createElement('div');
-      foot.className = 'card-foot';
-
-      const eff = document.createElement('span');
-      eff.className = 'card-effect tabular' + (effect.blocked ? ' is-blocked' : '');
-      eff.textContent = effect.text;
-
-      const key = document.createElement('span');
-      key.className = 'card-hotkey';
-      key.textContent = `[${idx + 1}]`;
-
-      foot.append(eff, key);
-      btn.append(top, main, foot);
-
-      btn.addEventListener('click', () => handleCardClick(card));
-      els.handGrid.appendChild(btn);
+      cardEl.addEventListener('click', () => playCardDirect(card));
+      els.handGrid.appendChild(cardEl);
     });
   }
 
@@ -436,7 +371,7 @@
     if (count === 0) {
       const empty = document.createElement('li');
       empty.className = 'history-empty';
-      empty.textContent = 'No operations played yet.';
+      empty.textContent = 'No cards played yet.';
       els.historyList.appendChild(empty);
       return;
     }
@@ -483,7 +418,6 @@
     const xOf = (t) => padX + (t / maxTurn) * (w - padX * 2);
     const yOf = (s) => h - padY - (s / maxScore) * (h - padY * 2);
 
-    // Target threshold line
     const goalY = yOf(state.config.targetScore);
     const goalLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
     goalLine.setAttribute('x1', String(padX));
@@ -507,8 +441,8 @@
       svg.appendChild(poly);
     };
 
-    drawSeries('p1', '#45c486');
-    drawSeries('p2', '#6fa8ff');
+    drawSeries('p1', '#48d18f');
+    drawSeries('p2', '#6ea8fe');
   }
 
   function showVictoryModal() {
@@ -553,7 +487,7 @@
       ? `Turn ${state.turn} · Sudden Death`
       : `Turn ${state.turn}`;
     renderPanels();
-    renderCommandStrip();
+    renderCenterTable();
     renderHand();
     renderHistory();
     if (state.winnerIndex !== null) {
@@ -561,58 +495,28 @@
     }
   }
 
-  function executeCardPlay(cardUid, target) {
+  function playCardDirect(card) {
+    if (aiBusy || privacyPending || state.winnerIndex !== null) return;
     const active = state.activeIndex;
-    const res = Engine.playCard(state, active, cardUid, target);
+    const def = Cards.CARD_BY_ID[card.id];
+    const res = Engine.playCard(state, active, card.uid, def.targetMode);
     if (!res.ok) {
       announce(res.reason);
       return;
     }
-    selectedCardUid = null;
+    hoveredCardUid = null;
+    lastPlayedCard = {
+      card,
+      actorName: res.entry.actorName,
+      detail: res.entry.detail,
+    };
     announce(`${res.entry.actorName} played ${res.entry.cardName}: ${res.entry.detail}`);
     render();
   }
 
-  function handleCardClick(card) {
-    if (aiBusy || privacyPending || state.winnerIndex !== null) return;
-    const def = Cards.CARD_BY_ID[card.id];
-    const targets = Engine.resolveTargetsForCard(def);
-
-    if (selectedCardUid === card.uid) {
-      // Second click on a single-target or board card confirms immediately
-      if (targets.length === 1) {
-        executeCardPlay(card.uid, targets[0]);
-      } else {
-        selectedCardUid = null;
-        render();
-      }
-      return;
-    }
-
-    selectedCardUid = card.uid;
-    render();
-  }
-
-  function handlePanelTargetClick(panelIndex) {
-    const card = getSelectedCard();
-    if (!card || aiBusy || privacyPending || state.winnerIndex !== null) return;
-    const def = Cards.CARD_BY_ID[card.id];
-    const targets = Engine.resolveTargetsForCard(def);
-
-    if (targets.includes('board')) {
-      executeCardPlay(card.uid, 'board');
-      return;
-    }
-
-    const mapped = panelIndex === state.activeIndex ? 'self' : 'opp';
-    if (targets.includes(mapped)) {
-      executeCardPlay(card.uid, mapped);
-    }
-  }
-
   function runAiTurn() {
     aiBusy = true;
-    selectedCardUid = null;
+    hoveredCardUid = null;
     render();
 
     const stepDelay = reducedMotion() ? 90 : 540;
@@ -625,8 +529,14 @@
       }
       const action = AI.chooseNextAction(state, 1);
       if (action) {
+        const playedInst = state.players[1].hand.find((c) => c.uid === action.cardUid);
         const res = Engine.playCard(state, 1, action.cardUid, action.target);
-        if (res.ok) {
+        if (res.ok && playedInst) {
+          lastPlayedCard = {
+            card: playedInst,
+            actorName: res.entry.actorName,
+            detail: res.entry.detail,
+          };
           announce(`Axiom played ${res.entry.cardName}: ${res.entry.detail}`);
         }
         render();
@@ -654,7 +564,7 @@
 
   function handleEndTurn() {
     if (aiBusy || privacyPending || state.winnerIndex !== null) return;
-    selectedCardUid = null;
+    hoveredCardUid = null;
     Engine.endTurn(state);
 
     if (state.players[state.activeIndex].isAi) {
@@ -668,7 +578,6 @@
     render();
   }
 
-  // Event bindings
   els.modeSelect.addEventListener('change', startNewMatch);
   els.targetSelect.addEventListener('change', startNewMatch);
   els.btnNewMatch.addEventListener('click', startNewMatch);
@@ -683,37 +592,7 @@
     render();
   });
 
-  els.btnCancelSelect.addEventListener('click', () => {
-    selectedCardUid = null;
-    render();
-  });
-
-  els.btnPlaySelf.addEventListener('click', () => {
-    const c = getSelectedCard();
-    if (c) executeCardPlay(c.uid, 'self');
-  });
-
-  els.btnPlayOpp.addEventListener('click', () => {
-    const c = getSelectedCard();
-    if (c) executeCardPlay(c.uid, 'opp');
-  });
-
-  els.btnPlayBoard.addEventListener('click', () => {
-    const c = getSelectedCard();
-    if (c) executeCardPlay(c.uid, 'board');
-  });
-
   els.btnEndTurn.addEventListener('click', handleEndTurn);
-
-  els.panels.forEach((panel, idx) => {
-    panel.addEventListener('click', () => handlePanelTargetClick(idx));
-    panel.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        handlePanelTargetClick(idx);
-      }
-    });
-  });
 
   document.addEventListener('keydown', (e) => {
     if (els.modalRules.open || els.modalResult.open) return;
@@ -726,28 +605,7 @@
       const card = actor.hand[idx];
       if (card) {
         const eff = describeCardEffect(card, state.activeIndex);
-        if (eff.playable) handleCardClick(card);
-      }
-      return;
-    }
-
-    const sel = getSelectedCard();
-    if (sel) {
-      const def = Cards.CARD_BY_ID[sel.id];
-      const targets = Engine.resolveTargetsForCard(def);
-      if (e.key === 'Escape') {
-        selectedCardUid = null;
-        render();
-      } else if ((e.key === 's' || e.key === 'S') && targets.includes('self')) {
-        executeCardPlay(sel.uid, 'self');
-      } else if ((e.key === 'o' || e.key === 'O') && targets.includes('opp')) {
-        executeCardPlay(sel.uid, 'opp');
-      } else if (
-        e.key === 'Enter' &&
-        targets.length === 1 &&
-        !(e.target && e.target.closest && e.target.closest('button, [role="button"]'))
-      ) {
-        executeCardPlay(sel.uid, targets[0]);
+        if (eff.playable) playCardDirect(card);
       }
       return;
     }

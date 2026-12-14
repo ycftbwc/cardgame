@@ -44,16 +44,15 @@ try {
     throw new Error(`Expected initial scores 0/0 on file://, got ${p0Init}/${p1Init}`);
   }
 
-  // 2. HTTP test with gameplay
+  // 2. HTTP test with 1-click gameplay onto the felt
   await page.goto(baseUrl);
-  const cards = page.locator('#hand-grid .op-card:not([disabled])');
+  const cards = page.locator('#hand-grid .play-card:not([disabled])');
   const count = await cards.count();
   if (count < 1) throw new Error('Expected at least 1 playable card on Turn 1');
 
   await cards.first().click();
-  // Either a single target button or dual target button becomes visible
-  const targetBtn = page.locator('#btn-play-self:not([hidden]), #btn-play-opp:not([hidden]), #btn-play-board:not([hidden])').first();
-  await targetBtn.click();
+  const tableCardCount = await page.locator('#played-slot .play-card.is-table-card').count();
+  if (tableCardCount !== 1) throw new Error('Expected played card to appear on center felt slot');
 
   await page.click('#btn-end-turn');
   // Wait for Axiom AI to complete Turn 1 and advance to Turn 2
