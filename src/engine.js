@@ -11,6 +11,8 @@
     maxHandSize: 6,
   };
 
+  const LOCATIONS = ['classic', 'fast_chain', 'tens_bonus', 'generous_guard'];
+
   function makePlayerState(id, name, isAi) {
     return {
       id,
@@ -18,6 +20,8 @@
       isAi,
       score: 0,
       shields: 0,
+      trap: false,
+      aura: null,
       hand: [],
       recentCardIds: [],
       cardsPlayed: 0,
@@ -79,10 +83,13 @@
       config.mode === 'ai'
     );
 
+    const location = options.location || LOCATIONS[Math.floor(rng() * LOCATIONS.length)];
+
     const state = {
       seed,
       rng,
       config,
+      location,
       turn: 1,
       activeIndex: 0,
       ap: 1, // Opening Turn 1 starts at 1 AP to balance first-mover tempo; 2 AP thereafter
@@ -194,6 +201,7 @@
     actor.hand = actor.hand.filter((c) => c.uid !== cardUid);
     actor.cardsPlayed += 1;
 
+    // Apply base preview changes
     if (preview.self !== null && preview.self !== undefined) {
       actor.score = Math.max(0, preview.self);
     }
@@ -206,19 +214,57 @@
     if (preview.grantShield) {
       actor.shields = Math.min(2, actor.shields + preview.grantShield);
     }
+    if (preview.setTrap) {
+      actor.trap = true;
+    }
+    if (preview.setAura) {
+      actor.aura = { ...preview.setAura };
+    }
     if (preview.drawExtra) {
       drawCards(state, playerIndex, preview.drawExtra);
     }
 
-    // 2-Card Chain Bonus (Balatro-inspired multi-card reward)
+    const extras = [];
+
+    // Trigger Mirror Trap if actor attacked opponent with a disruptor
+    if (card.category === 'disrupt' && opp.trap && opp.score < beforeOpp) {
+      const dmg = beforeOpp - opp.score;
+      const reflected = Math.max(1, Math.floor(dmg / 2));
+      actor.score = Math.max(0, actor.score - reflected);
+      opp.trap = false;
+      extras.push(`Trap -${reflected}`);
+    }
+
+    // Trigger Momentum Aura on Boost cards
+    if (card.category === 'boost' && actor.aura && actor.aura.type === 'boost') {
+      actor.score += 2;
+      extras.push('+2 Aura');
+    }
+
+    // Table Rule: Bastion Felt (+2 on Guard or Trap)
+    if (state.location === 'generous_guard' && (card.category === 'guard' || card.category === 'trap')) {
+      actor.score += 2;
+      extras.push('+2 Bastion');
+    }
+
+    // 2-Card Chain Bonus (Fast Felt gives +3, otherwise +2)
     let chainBonus = 0;
     if (state.cardsPlayedThisTurn >= 2) {
-      chainBonus = 2;
+      chainBonus = state.location === 'fast_chain' ? 3 : 2;
       actor.score += chainBonus;
+      extras.push(`+${chainBonus} Chain`);
+    }
+
+    // Table Rule: Round-Number Felt (+2 if score ends in 0 and > 0)
+    if (state.location === 'tens_bonus' && actor.score > 0 && actor.score % 10 === 0) {
+      actor.score += 2;
+      extras.push('+2 Round-10');
     }
 
     updateLeaderTracking(state);
     checkVictory(state);
+
+    const detailStr = extras.length > 0 ? `${preview.detail} (${extras.join(', ')})` : preview.detail;
 
     const logEntry = {
       turn: state.turn,
@@ -230,7 +276,7 @@
       cost: card.cost,
       category: card.category,
       target,
-      detail: chainBonus > 0 ? `${preview.detail} (+2 Chain!)` : preview.detail,
+      detail: detailStr,
       chainBonus,
       deltaSelf: actor.score - beforeSelf,
       deltaOpp: opp.score - beforeOpp,
@@ -285,8 +331,20 @@
     state.cardsPlayedThisTurn = 0;
     state.redrawsLeft = 1;
 
-    // Refill next player's hand up to handTargetSize (minimum 1 fresh draw if below maxHandSize)
+    // Tick active Aura for the upcoming player
     const nextPlayer = state.players[nextIndex];
+    if (nextPlayer.aura) {
+      if (nextPlayer.aura.type === 'income') {
+        nextPlayer.score += 3;
+        checkVictory(state);
+      }
+      nextPlayer.aura.turns -= 1;
+      if (nextPlayer.aura.turns <= 0) {
+        nextPlayer.aura = null;
+      }
+    }
+
+    // Refill next player's hand up to handTargetSize (minimum 1 fresh draw if below maxHandSize)
     const needed = Math.max(1, state.config.handTargetSize - nextPlayer.hand.length);
     drawCards(state, nextIndex, needed);
 

@@ -238,6 +238,29 @@ button:disabled {
   gap: 12px;
 }
 
+.location-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(9, 24, 17, 0.72);
+  border: 1px solid var(--felt-line);
+  align-self: center;
+  font-size: 0.78rem;
+}
+
+.location-name {
+  font-weight: 700;
+  color: var(--accent-gold);
+}
+
+.location-desc {
+  color: var(--text-light-muted);
+}
+
 /* Seats & Placards */
 .seat {
   display: flex;
@@ -315,6 +338,13 @@ button:disabled {
   border-color: rgba(240, 120, 131, 0.4);
 }
 
+.status-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
 .shield-badge {
   display: inline-flex;
   align-items: center;
@@ -326,6 +356,26 @@ button:disabled {
   background: rgba(179, 151, 235, 0.18);
   color: #d6c4f7;
   border: 1px solid rgba(179, 151, 235, 0.42);
+}
+
+.trap-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(235, 138, 52, 0.2);
+  color: #f9b87a;
+  border: 1px solid rgba(235, 138, 52, 0.45);
+}
+
+.aura-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(45, 196, 196, 0.18);
+  color: #8ce9e9;
+  border: 1px solid rgba(45, 196, 196, 0.42);
 }
 
 .score-row {
@@ -671,6 +721,8 @@ button:disabled {
 .suit-disrupt { color: var(--suit-disrupt); }
 .suit-tactic { color: var(--suit-tactic); }
 .suit-guard { color: var(--suit-guard); }
+.suit-trap { color: #b45309; }
+.suit-aura { color: #0e7490; }
 
 .card-ap {
   padding: 1px 6px;

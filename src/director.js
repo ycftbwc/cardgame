@@ -73,6 +73,12 @@
       if (card.id === 'barrier' && actor.shields >= 2) {
         w *= 0.02;
       }
+      if (card.id === 'mirror_trap' && actor.trap) {
+        w *= 0.02;
+      }
+      if ((card.id === 'aura_boost' || card.id === 'aura_income') && actor.aura) {
+        w *= 0.15;
+      }
       if (card.id === 'arith_mean' && Math.abs(diff) < 8) {
         w *= 0.12;
       }

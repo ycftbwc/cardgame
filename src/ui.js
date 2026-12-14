@@ -1,14 +1,27 @@
 (function () {
   'use strict';
 
-  const { Cards, Engine, AI } = window.OpDeck;
+  const { Cards, Engine, AI, I18n } = window.OpDeck;
 
-  const SUIT_META = {
-    boost: { label: 'You', cls: 'suit-boost' },
-    disrupt: { label: 'Foe', cls: 'suit-disrupt' },
-    tactic: { label: 'Both', cls: 'suit-tactic' },
-    guard: { label: 'Guard', cls: 'suit-guard' },
-  };
+  let lang = I18n.detectLang();
+  function t() {
+    return I18n.STRINGS[lang] || I18n.STRINGS.en;
+  }
+
+  function cardText(card) {
+    if (lang === 'tr' && I18n.CARD_TR[card.id]) {
+      return I18n.CARD_TR[card.id];
+    }
+    return { name: card.name, formula: card.formula };
+  }
+
+  function detailText(detail) {
+    return I18n.localizeDetail(detail, lang);
+  }
+
+  function suitClass(category) {
+    return `suit-${category}`;
+  }
 
   function makeSuitIcon(category) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -29,6 +42,10 @@
       path.setAttribute('d', 'M12 5v14M5 12l7 7 7-7');
     } else if (category === 'tactic') {
       path.setAttribute('d', 'M7 16l-4-4 4-4M17 8l4 4-4 4M3 12h18');
+    } else if (category === 'trap') {
+      path.setAttribute('d', 'M9 14l-4-4 4-4M5 10h11a4 4 0 0 1 0 8h-1');
+    } else if (category === 'aura') {
+      path.setAttribute('d', 'M12 3v3M12 18v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M3 12h3M18 12h3');
     } else {
       path.setAttribute('d', 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z');
     }
@@ -45,11 +62,15 @@
   let resultShown = false;
 
   const els = {
+    langSelect: document.getElementById('lang-select'),
     turnPill: document.getElementById('turn-pill'),
     modeSelect: document.getElementById('mode-select'),
     targetSelect: document.getElementById('target-select'),
     btnRules: document.getElementById('btn-rules'),
     btnNewMatch: document.getElementById('btn-new-match'),
+
+    locationName: document.getElementById('location-name'),
+    locationDesc: document.getElementById('location-desc'),
 
     panels: [document.getElementById('panel-p0'), document.getElementById('panel-p1')],
     names: [document.getElementById('p0-name'), document.getElementById('p1-name')],
@@ -57,6 +78,8 @@
     p1Intent: document.getElementById('p1-intent'),
     shieldsWrap: [document.getElementById('p0-shields'), document.getElementById('p1-shields')],
     shieldsText: [document.getElementById('p0-shield-text'), document.getElementById('p1-shield-text')],
+    traps: [document.getElementById('p0-trap'), document.getElementById('p1-trap')],
+    auras: [document.getElementById('p0-aura'), document.getElementById('p1-aura')],
     scores: [document.getElementById('p0-score'), document.getElementById('p1-score')],
     goals: [document.getElementById('p0-goal'), document.getElementById('p1-goal')],
     progress: [document.getElementById('p0-progress'), document.getElementById('p1-progress')],
@@ -66,6 +89,7 @@
     playedSlot: document.getElementById('played-slot'),
     lastEquation: document.getElementById('last-equation'),
 
+    apLabel: document.querySelector('.ap-label'),
     apPips: document.getElementById('ap-pips'),
     apText: document.getElementById('ap-text'),
     btnRedraw: document.getElementById('btn-redraw'),
@@ -76,21 +100,35 @@
     btnRevealHand: document.getElementById('btn-reveal-hand'),
     handGrid: document.getElementById('hand-grid'),
 
+    logTitle: document.getElementById('log-title'),
     logCount: document.getElementById('log-count'),
     historyList: document.getElementById('history-list'),
     srAnnouncer: document.getElementById('sr-announcer'),
 
     modalRules: document.getElementById('modal-rules'),
+    rulesHeading: document.getElementById('rules-heading'),
+    rulesIntro: document.getElementById('rules-intro'),
+    rulesList: document.getElementById('rules-list'),
     btnCloseRules: document.getElementById('btn-close-rules'),
+
     modalResult: document.getElementById('modal-result'),
     resultHeading: document.getElementById('result-heading'),
     resultBadge: document.getElementById('result-badge'),
     resultSummary: document.getElementById('result-summary'),
     resultMetrics: document.getElementById('result-metrics'),
+    chartCaption: document.getElementById('chart-caption'),
     resultChart: document.getElementById('result-chart'),
     btnResultClose: document.getElementById('btn-result-close'),
     btnPlayAgain: document.getElementById('btn-play-again'),
   };
+
+  function playerDisplayName(idx) {
+    const tr = t();
+    if (state.config.mode === 'local') {
+      return idx === 0 ? tr.p1 : tr.p2;
+    }
+    return idx === 0 ? tr.you : tr.axiom;
+  }
 
   function announce(msg) {
     els.srAnnouncer.textContent = msg;
@@ -113,6 +151,41 @@
     }
   }
 
+  function applyStaticTranslations() {
+    const tr = t();
+    document.documentElement.lang = lang;
+    document.title = tr.appTitle;
+    els.langSelect.value = lang;
+
+    els.modeSelect.options[0].textContent = tr.modeAi;
+    els.modeSelect.options[1].textContent = tr.modeLocal;
+    els.targetSelect.options[0].textContent = tr.goalOption(75);
+    els.targetSelect.options[1].textContent = tr.goalOption(100);
+    els.targetSelect.options[2].textContent = tr.goalOption(150);
+
+    els.btnRules.textContent = tr.rulesBtn;
+    els.btnNewMatch.textContent = tr.newDealBtn;
+    els.apLabel.textContent = tr.energy;
+    els.btnEndTurn.textContent = tr.endTurnBtn;
+    els.btnRevealHand.textContent = tr.revealHand;
+    els.logTitle.textContent = tr.tableLog;
+
+    els.rulesHeading.textContent = tr.rulesHeading;
+    els.btnCloseRules.textContent = tr.closeBtn;
+    els.rulesIntro.textContent = tr.rulesIntro;
+    els.rulesList.replaceChildren();
+    for (const item of tr.rulesItems) {
+      const li = document.createElement('li');
+      li.textContent = item;
+      els.rulesList.appendChild(li);
+    }
+
+    els.resultBadge.textContent = tr.exactBadge;
+    els.chartCaption.textContent = tr.chartCaption;
+    els.btnResultClose.textContent = tr.inspectBtn;
+    els.btnPlayAgain.textContent = tr.dealAgainBtn;
+  }
+
   function startNewMatch() {
     clearAutoEndTimer();
     const mode = els.modeSelect.value;
@@ -124,7 +197,6 @@
     resultShown = false;
     if (els.modalResult.open) els.modalResult.close();
     state = Engine.createMatch({ mode, targetScore });
-    announce(`New deal started. Goal ${targetScore} points.`);
     render();
   }
 
@@ -168,12 +240,17 @@
   }
 
   function renderPanels() {
+    const tr = t();
     const target = state.config.targetScore;
     const active = state.activeIndex;
 
+    const loc = tr.locations[state.location] || tr.locations.classic;
+    els.locationName.textContent = `${tr.locationPrefix}: ${loc.name}`;
+    els.locationDesc.textContent = loc.desc;
+
     for (let i = 0; i < 2; i++) {
       const p = state.players[i];
-      els.names[i].textContent = p.name;
+      els.names[i].textContent = playerDisplayName(i);
       els.scores[i].textContent = String(p.score);
       els.goals[i].textContent = `/ ${target}`;
 
@@ -182,17 +259,34 @@
 
       if (p.shields > 0) {
         els.shieldsWrap[i].hidden = false;
-        els.shieldsText[i].textContent = `Shield ×${p.shields}`;
+        els.shieldsText[i].textContent = tr.shieldText(p.shields);
       } else {
         els.shieldsWrap[i].hidden = true;
       }
 
+      if (p.trap) {
+        els.traps[i].hidden = false;
+        els.traps[i].textContent = tr.trapText;
+      } else {
+        els.traps[i].hidden = true;
+      }
+
+      if (p.aura) {
+        els.auras[i].hidden = false;
+        els.auras[i].textContent =
+          p.aura.type === 'boost'
+            ? tr.auraBoostText(p.aura.turns)
+            : tr.auraIncomeText(p.aura.turns);
+      } else {
+        els.auras[i].hidden = true;
+      }
+
       if (state.winnerIndex === i) {
         els.turnBadges[i].hidden = false;
-        els.turnBadges[i].textContent = state.exactHit ? 'Winner · Exact' : 'Winner';
+        els.turnBadges[i].textContent = state.exactHit ? tr.winnerExactTag : tr.winnerTag;
       } else if (state.winnerIndex === null && active === i) {
         els.turnBadges[i].hidden = false;
-        els.turnBadges[i].textContent = p.isAi && aiBusy ? 'Thinking…' : 'Active';
+        els.turnBadges[i].textContent = p.isAi && aiBusy ? tr.thinkingTag : tr.activeTag;
       } else {
         els.turnBadges[i].hidden = true;
       }
@@ -201,12 +295,12 @@
       els.panels[i].classList.toggle('is-winner', state.winnerIndex === i);
     }
 
-    // Opponent Intent Badge (Slay the Spire style)
     if (state.config.mode === 'ai' && state.winnerIndex === null && active === 0 && !aiBusy) {
       const intent = AI.peekIntent(state, 1);
       if (intent) {
         els.p1Intent.hidden = false;
-        els.p1Intent.textContent = `Intent: ${intent.label} (${intent.symbol})`;
+        const lbl = tr.intentLabels[intent.category] || intent.label;
+        els.p1Intent.textContent = `${tr.intentPrefix}: ${lbl} (${intent.symbol})`;
         els.p1Intent.className = 'intent-badge' + (intent.category === 'disrupt' ? ' is-attack' : '');
       } else {
         els.p1Intent.hidden = true;
@@ -215,7 +309,6 @@
       els.p1Intent.hidden = true;
     }
 
-    // Opponent face-down fan (always shows non-active or P1 card backs)
     const oppIndex = state.config.mode === 'ai' ? 1 : 1 - active;
     const oppCount = state.players[oppIndex].hand.length;
     els.oppHandFan.replaceChildren();
@@ -229,8 +322,9 @@
   }
 
   function buildCardFace(card, opts = {}) {
+    const tr = t();
     const { isTableCard = false, hotkey = null, footerText = '', blocked = false } = opts;
-    const meta = SUIT_META[card.category] || SUIT_META.tactic;
+    const ct = cardText(card);
 
     const el = document.createElement(isTableCard ? 'div' : 'button');
     if (!isTableCard) el.type = 'button';
@@ -243,15 +337,15 @@
     top.className = 'card-corner-top';
 
     const suit = document.createElement('span');
-    suit.className = `card-suit ${meta.cls}`;
+    suit.className = `card-suit ${suitClass(card.category)}`;
     suit.appendChild(makeSuitIcon(card.category));
     const suitLabel = document.createElement('span');
-    suitLabel.textContent = meta.label;
+    suitLabel.textContent = tr.suits[card.category] || card.category;
     suit.appendChild(suitLabel);
 
     const ap = document.createElement('span');
     ap.className = 'card-ap tabular';
-    ap.textContent = `${card.cost} AP`;
+    ap.textContent = lang === 'tr' ? `${card.cost} EP` : `${card.cost} AP`;
     top.append(suit, ap);
 
     const center = document.createElement('div');
@@ -263,12 +357,12 @@
 
     const title = document.createElement('div');
     title.className = 'card-title';
-    title.textContent = card.name;
+    title.textContent = ct.name;
     center.append(sym, title);
 
     const rule = document.createElement('div');
     rule.className = 'card-rule tabular' + (blocked ? ' is-blocked' : '');
-    rule.textContent = footerText || card.formula;
+    rule.textContent = footerText || ct.formula;
 
     inner.append(top, center, rule);
 
@@ -277,7 +371,7 @@
       bot.className = 'card-corner-bot';
       const f = document.createElement('span');
       f.className = 'card-hotkey';
-      f.textContent = card.formula;
+      f.textContent = ct.formula;
       const k = document.createElement('span');
       k.className = 'card-hotkey';
       k.textContent = `[${hotkey}]`;
@@ -290,6 +384,7 @@
   }
 
   function renderCenterTable() {
+    const tr = t();
     const turnMaxAp =
       state.turn === 1 && state.activeIndex === 0 ? 1 : state.config.startingAp;
     els.apPips.replaceChildren();
@@ -300,48 +395,59 @@
     }
     els.apText.textContent =
       state.turn === 1 && state.activeIndex === 0
-        ? `${state.ap} / 1 AP (Opener)`
-        : `${state.ap} / ${turnMaxAp} AP`;
+        ? tr.apOpener(state.ap)
+        : tr.apNormal(state.ap, turnMaxAp);
 
     const canAct = !aiBusy && !privacyPending && state.winnerIndex === null && autoEndTimer === null;
     els.btnRedraw.disabled = !canAct || state.redrawsLeft <= 0;
-    els.btnRedraw.textContent = `Redraw (${state.redrawsLeft})`;
+    els.btnRedraw.textContent = tr.redrawBtn(state.redrawsLeft);
     els.btnEndTurn.disabled = !canAct;
 
     els.playedSlot.replaceChildren();
     if (!lastPlayedCard) {
       const empty = document.createElement('div');
       empty.className = 'slot-empty';
-      empty.textContent = 'Play a card onto the felt';
+      empty.textContent = tr.emptySlot;
       els.playedSlot.appendChild(empty);
-      els.lastEquation.textContent = 'Hover a card to preview scores; click to play.';
+      els.lastEquation.textContent = tr.hoverHint;
     } else {
       els.playedSlot.appendChild(
         buildCardFace(lastPlayedCard.card, { isTableCard: true })
       );
-      els.lastEquation.textContent = `${lastPlayedCard.actorName}: ${lastPlayedCard.detail}`;
+      els.lastEquation.textContent = `${playerDisplayName(lastPlayedCard.actorIndex)}: ${detailText(lastPlayedCard.detail)}`;
     }
   }
 
+  function localizeReason(res, cost) {
+    const tr = t();
+    if (res.reasonKey && tr.reasons[res.reasonKey]) {
+      const r = tr.reasons[res.reasonKey];
+      return typeof r === 'function' ? r(cost) : r;
+    }
+    return res.reason;
+  }
+
   function describeCardEffect(cardInst, actorIndex) {
+    const tr = t();
     const def = Cards.CARD_BY_ID[cardInst.id];
     if (state.ap < cardInst.cost) {
-      return { playable: false, text: `Needs ${cardInst.cost} AP`, blocked: true };
+      return { playable: false, text: tr.reasons.needAp(cardInst.cost), blocked: true };
     }
     const res = Engine.getPlayPreview(state, actorIndex, cardInst.uid, def.targetMode);
     if (!res.ok) {
-      return { playable: false, text: res.reason, blocked: true };
+      return { playable: false, text: localizeReason(res, cardInst.cost), blocked: true };
     }
     return { playable: true, text: res.preview.detail, blocked: false };
   }
 
   function renderHand() {
+    const tr = t();
     const active = state.activeIndex;
     const actor = state.players[active];
 
     if (state.config.mode === 'local' && privacyPending && state.winnerIndex === null) {
       els.privacyGate.hidden = false;
-      els.privacyLabel.textContent = `Pass device to ${actor.name} before revealing cards.`;
+      els.privacyLabel.textContent = tr.passDevice(playerDisplayName(active));
       els.handGrid.hidden = true;
       return;
     }
@@ -355,10 +461,11 @@
 
     actor.hand.forEach((card, idx) => {
       const effect = describeCardEffect(card, active);
+      const ct = cardText(card);
       const cardEl = buildCardFace(card, {
         isTableCard: false,
         hotkey: idx + 1,
-        footerText: effect.blocked ? effect.text : card.formula,
+        footerText: effect.blocked ? effect.text : ct.formula,
         blocked: effect.blocked,
       });
 
@@ -392,15 +499,15 @@
   }
 
   function renderHistory() {
+    const tr = t();
     const count = state.history.length;
-    const plural = new Intl.PluralRules('en').select(count);
-    els.logCount.textContent = `${count} ${plural === 'one' ? 'play' : 'plays'}`;
+    els.logCount.textContent = tr.playsCount(count);
 
     els.historyList.replaceChildren();
     if (count === 0) {
       const empty = document.createElement('li');
       empty.className = 'history-empty';
-      empty.textContent = 'No cards played yet.';
+      empty.textContent = tr.noPlaysYet;
       els.historyList.appendChild(empty);
       return;
     }
@@ -409,15 +516,18 @@
       const li = document.createElement('li');
       li.className = 'history-item';
 
+      const def = Cards.CARD_BY_ID[item.cardId];
+      const name = def ? cardText(def).name : item.cardName;
+
       const left = document.createElement('span');
       const actorStrong = document.createElement('strong');
-      actorStrong.textContent = `T${item.turn} · ${item.actorName}`;
+      actorStrong.textContent = `T${item.turn} · ${playerDisplayName(item.actorIndex)}`;
       left.appendChild(actorStrong);
-      left.append(` played ${item.cardName}`);
+      left.append(` ${tr.playedVerb} ${name}`);
 
       const right = document.createElement('span');
       right.className = 'history-eq tabular';
-      right.textContent = `${item.detail} (${item.scoresAfter[0]}–${item.scoresAfter[1]})`;
+      right.textContent = `${detailText(item.detail)} (${item.scoresAfter[0]}–${item.scoresAfter[1]})`;
 
       li.append(left, right);
       els.historyList.appendChild(li);
@@ -444,8 +554,8 @@
     );
     const maxTurn = Math.max(1, pts[pts.length - 1].turn);
 
-    const xOf = (t) => padX + (t / maxTurn) * (w - padX * 2);
-    const yOf = (s) => h - padY - (s / maxScore) * (h - padY * 2);
+    const xOf = (tVal) => padX + (tVal / maxTurn) * (w - padX * 2);
+    const yOf = (sVal) => h - padY - (sVal / maxScore) * (h - padY * 2);
 
     const goalY = yOf(state.config.targetScore);
     const goalLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
@@ -477,20 +587,25 @@
   function showVictoryModal() {
     if (resultShown || state.winnerIndex === null) return;
     resultShown = true;
-    const winner = state.players[state.winnerIndex];
-    const loser = state.players[1 - state.winnerIndex];
+    const tr = t();
+    const wIdx = state.winnerIndex;
+    const lIdx = 1 - wIdx;
+    const winnerName = playerDisplayName(wIdx);
+    const loserName = playerDisplayName(lIdx);
+    const winnerScore = state.players[wIdx].score;
+    const loserScore = state.players[lIdx].score;
 
-    els.resultHeading.textContent = `${winner.name} Wins`;
+    els.resultHeading.textContent = tr.winsTitle(winnerName);
     els.resultBadge.hidden = !state.exactHit;
     els.resultSummary.textContent = state.exactHit
-      ? `${winner.name} landed squarely on ${state.config.targetScore} to defeat ${loser.name} (${loser.score}).`
-      : `${winner.name} reached ${winner.score} against ${loser.name}'s ${loser.score}.`;
+      ? tr.winExactDesc(winnerName, state.config.targetScore, loserName, loserScore)
+      : tr.winDesc(winnerName, winnerScore, loserName, loserScore);
 
     els.resultMetrics.replaceChildren();
     const metrics = [
-      { label: 'Turns', val: String(state.turn) },
-      { label: 'Lead Changes', val: String(state.leadChanges) },
-      { label: 'Final Score', val: `${winner.score} – ${loser.score}` },
+      { label: tr.metricTurns, val: String(state.turn) },
+      { label: tr.metricLeads, val: String(state.leadChanges) },
+      { label: tr.metricScore, val: `${winnerScore} – ${loserScore}` },
     ];
     for (const m of metrics) {
       const box = document.createElement('div');
@@ -512,9 +627,9 @@
   }
 
   function render() {
-    els.turnPill.textContent = state.suddenDeath
-      ? `Turn ${state.turn} · Sudden Death`
-      : `Turn ${state.turn}`;
+    const tr = t();
+    applyStaticTranslations();
+    els.turnPill.textContent = tr.turnLabel(state.turn, state.suddenDeath);
     renderPanels();
     renderCenterTable();
     renderHand();
@@ -558,10 +673,10 @@
     hoveredCardUid = null;
     lastPlayedCard = {
       card,
-      actorName: res.entry.actorName,
+      actorIndex: active,
       detail: res.entry.detail,
     };
-    announce(`${res.entry.actorName} played ${res.entry.cardName}: ${res.entry.detail}`);
+    announce(`${playerDisplayName(active)}: ${detailText(res.entry.detail)}`);
     render();
     maybeAutoEndTurn();
   }
@@ -574,7 +689,6 @@
       return;
     }
     hoveredCardUid = null;
-    announce('Hand redrawn.');
     render();
     maybeAutoEndTurn();
   }
@@ -599,10 +713,10 @@
         if (res.ok && playedInst) {
           lastPlayedCard = {
             card: playedInst,
-            actorName: res.entry.actorName,
+            actorIndex: 1,
             detail: res.entry.detail,
           };
-          announce(`Axiom played ${res.entry.cardName}: ${res.entry.detail}`);
+          announce(`${playerDisplayName(1)}: ${detailText(res.entry.detail)}`);
         }
         render();
         if (state.winnerIndex === null && state.ap > 0) {
@@ -615,7 +729,6 @@
         setTimeout(() => {
           Engine.endTurn(state);
           aiBusy = false;
-          announce(`Turn ${state.turn}. Your turn with 2 AP.`);
           render();
         }, reducedMotion() ? 60 : 320);
       } else {
@@ -643,6 +756,14 @@
     }
     render();
   }
+
+  els.langSelect.addEventListener('change', () => {
+    lang = els.langSelect.value === 'tr' ? 'tr' : 'en';
+    try {
+      window.localStorage.setItem('opdeck_lang', lang);
+    } catch (_) {}
+    render();
+  });
 
   els.modeSelect.addEventListener('change', startNewMatch);
   els.targetSelect.addEventListener('change', startNewMatch);

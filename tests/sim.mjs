@@ -2,6 +2,7 @@ import '../src/cards.js';
 import '../src/director.js';
 import '../src/engine.js';
 import '../src/ai.js';
+import '../src/i18n.js';
 
 const { OpDeck } = globalThis;
 
@@ -25,13 +26,46 @@ function assert(cond, msg) {
       card.targetMode === 'self' || card.targetMode === 'opp' || card.targetMode === 'board',
       `Card ${card.id} must have a fixed targetMode, got ${card.targetMode}`
     );
+    assert(OpDeck.I18n.CARD_TR[card.id]?.name, `Card ${card.id} is missing a Turkish translation`);
   }
+
+  // English/Turkish UI string parity
+  const enKeys = Object.keys(OpDeck.I18n.STRINGS.en).sort();
+  const trKeys = Object.keys(OpDeck.I18n.STRINGS.tr).sort();
+  assert(JSON.stringify(enKeys) === JSON.stringify(trKeys), 'EN/TR i18n keys must match');
 
   // Redraw test
   const r = OpDeck.Engine.redrawHand(m, 0);
   assert(r.ok && m.redrawsLeft === 0 && m.players[0].hand.length === 5, 'Redraw should refresh 5 cards once');
   const r2 = OpDeck.Engine.redrawHand(m, 0);
   assert(!r2.ok, 'Second redraw in same turn must be rejected');
+
+  // Mirror Trap reflection test
+  const trapMatch = OpDeck.Engine.createMatch({ seed: 99, location: 'classic' });
+  trapMatch.players[0].score = 30;
+  trapMatch.players[1].score = 30;
+  trapMatch.players[1].trap = true;
+  trapMatch.players[0].hand = [{ uid: 't1', id: 'sub_9', name: 'Cut −9', symbol: '−9', cost: 1, category: 'disrupt', targetMode: 'opp', formula: 'Foe − 9' }];
+  const trapPlay = OpDeck.Engine.playCard(trapMatch, 0, 't1', 'opp');
+  assert(trapPlay.ok && trapMatch.players[1].score === 21 && trapMatch.players[0].score === 26 && !trapMatch.players[1].trap, 'Mirror Trap should reflect 4 pts back');
+
+  // Momentum Aura adds +2 to Boost cards
+  const auraMatch = OpDeck.Engine.createMatch({ seed: 7, location: 'classic' });
+  auraMatch.players[0].aura = { type: 'boost', turns: 3 };
+  auraMatch.players[0].hand = [{ uid: 'a1', id: 'add_4', name: 'Quick +4', symbol: '+4', cost: 1, category: 'boost', targetMode: 'self', formula: 'You + 4' }];
+  const auraPlay = OpDeck.Engine.playCard(auraMatch, 0, 'a1', 'self');
+  assert(auraPlay.ok && auraMatch.players[0].score === 6, `Momentum Aura should add +2 (got ${auraMatch.players[0].score})`);
+
+  // Income Aura ticks +3 when it becomes the owner's turn, then expires after 3 ticks
+  const incomeMatch = OpDeck.Engine.createMatch({ seed: 8, location: 'classic' });
+  incomeMatch.players[0].aura = { type: 'income', turns: 2 };
+  incomeMatch.players[0].score = 10;
+  OpDeck.Engine.endTurn(incomeMatch); // -> P2 turn, no tick for P0
+  OpDeck.Engine.endTurn(incomeMatch); // -> P0 turn, tick +3
+  assert(incomeMatch.players[0].score === 13, `Income Aura should tick +3 (got ${incomeMatch.players[0].score})`);
+  OpDeck.Engine.endTurn(incomeMatch);
+  OpDeck.Engine.endTurn(incomeMatch);
+  assert(incomeMatch.players[0].aura === null, 'Income Aura should expire after its turns run out');
 }
 
 // 2. Monte Carlo 500-match simulation (AI vs AI) to measure pacing & fun metrics

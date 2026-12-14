@@ -40,6 +40,8 @@
       opp: nextOpp,
       drawBonus: preview.drawExtra ? 5.5 : 0,
       shieldBonus: preview.grantShield ? 4 : 0,
+      trapBonus: preview.setTrap ? 4.5 : 0,
+      auraBonus: preview.setAura ? 5.0 : 0,
     };
   }
 
@@ -100,7 +102,7 @@
           actor,
           opp,
           targetScore,
-          sim1.drawBonus + sim1.shieldBonus
+          sim1.drawBonus + sim1.shieldBonus + sim1.trapBonus + sim1.auraBonus
         );
 
         // Immediate winning 1st card always wins priority
@@ -128,7 +130,8 @@
                 actor,
                 opp,
                 targetScore,
-                sim1.drawBonus + sim1.shieldBonus + sim2.drawBonus + sim2.shieldBonus
+                sim1.drawBonus + sim1.shieldBonus + sim1.trapBonus + sim1.auraBonus +
+                  sim2.drawBonus + sim2.shieldBonus + sim2.trapBonus + sim2.auraBonus
               );
               if (val2 > lineBest) {
                 lineBest = val2;
@@ -168,6 +171,8 @@
       disrupt: 'Attack',
       tactic: 'Tactic',
       guard: 'Guard',
+      trap: 'Trap',
+      aura: 'Aura',
     };
     return {
       category: card.category,

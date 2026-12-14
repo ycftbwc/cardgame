@@ -111,7 +111,9 @@
       formula: 'You + 25% (min +3)',
       baseWeight: 8,
       canPlay: (actor) =>
-        actor.score > 0 ? { ok: true } : { ok: false, reason: 'Needs score > 0' },
+        actor.score > 0
+          ? { ok: true }
+          : { ok: false, reason: 'Needs score > 0', reasonKey: 'needScorePos' },
       preview: (actor) => {
         const gain = Math.max(3, Math.round(actor.score * 0.25));
         return {
@@ -131,7 +133,7 @@
       formula: 'You × 1.5',
       baseWeight: 5.5,
       canPlay: (actor) =>
-        actor.score > 0 ? { ok: true } : { ok: false, reason: 'Needs score > 0' },
+        actor.score > 0 ? { ok: true } : { ok: false, reason: 'Needs score > 0', reasonKey: 'needScorePos' },
       preview: (actor) => {
         const next = Math.max(actor.score + 5, Math.round(actor.score * 1.5));
         return {
@@ -151,7 +153,7 @@
       formula: 'You × 2',
       baseWeight: 2.2,
       canPlay: (actor) =>
-        actor.score > 0 ? { ok: true } : { ok: false, reason: 'Needs score > 0' },
+        actor.score > 0 ? { ok: true } : { ok: false, reason: 'Needs score > 0', reasonKey: 'needScorePos' },
       preview: (actor) => ({
         self: actor.score * 2,
         opp: null,
@@ -168,7 +170,7 @@
       formula: 'You + √You',
       baseWeight: 8,
       canPlay: (actor) =>
-        actor.score > 0 ? { ok: true } : { ok: false, reason: 'Needs score > 0' },
+        actor.score > 0 ? { ok: true } : { ok: false, reason: 'Needs score > 0', reasonKey: 'needScorePos' },
       preview: (actor) => {
         const bonus = Math.round(Math.sqrt(actor.score));
         return {
@@ -232,7 +234,7 @@
       formula: 'Foe − 5',
       baseWeight: 10,
       canPlay: (actor, opp) =>
-        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Foe is at 0' },
+        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Foe is at 0', reasonKey: 'foeZero' },
       preview: (actor, opp) => {
         const res = applyDisruptReduction(opp.score, opp.score - 5, opp.shields);
         return {
@@ -255,7 +257,7 @@
       formula: 'Foe − 9',
       baseWeight: 8.5,
       canPlay: (actor, opp) =>
-        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Foe is at 0' },
+        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Foe is at 0', reasonKey: 'foeZero' },
       preview: (actor, opp) => {
         const res = applyDisruptReduction(opp.score, opp.score - 9, opp.shields);
         return {
@@ -278,7 +280,7 @@
       formula: 'Foe − 15',
       baseWeight: 6.5,
       canPlay: (actor, opp) =>
-        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Foe is at 0' },
+        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Foe is at 0', reasonKey: 'foeZero' },
       preview: (actor, opp) => {
         const res = applyDisruptReduction(opp.score, opp.score - 15, opp.shields);
         return {
@@ -301,7 +303,7 @@
       formula: 'Foe − 25%',
       baseWeight: 6,
       canPlay: (actor, opp) =>
-        opp.score >= 4 ? { ok: true } : { ok: false, reason: 'Needs foe ≥ 4' },
+        opp.score >= 4 ? { ok: true } : { ok: false, reason: 'Needs foe ≥ 4', reasonKey: 'needFoe4' },
       preview: (actor, opp) => {
         const raw = Math.floor(opp.score * 0.75);
         const res = applyDisruptReduction(opp.score, raw, opp.shields);
@@ -325,7 +327,7 @@
       formula: 'Foe ÷ 2',
       baseWeight: 3.2,
       canPlay: (actor, opp) =>
-        opp.score >= 4 ? { ok: true } : { ok: false, reason: 'Needs foe ≥ 4' },
+        opp.score >= 4 ? { ok: true } : { ok: false, reason: 'Needs foe ≥ 4', reasonKey: 'needFoe4' },
       preview: (actor, opp) => {
         const raw = Math.floor(opp.score / 2);
         const res = applyDisruptReduction(opp.score, raw, opp.shields);
@@ -349,7 +351,7 @@
       formula: 'Foe − √Foe',
       baseWeight: 7.5,
       canPlay: (actor, opp) =>
-        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Foe is at 0' },
+        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Foe is at 0', reasonKey: 'foeZero' },
       preview: (actor, opp) => {
         const loss = Math.round(Math.sqrt(opp.score));
         const res = applyDisruptReduction(opp.score, opp.score - loss, opp.shields);
@@ -375,7 +377,7 @@
       formula: 'You +6, Foe −6',
       baseWeight: 7.5,
       canPlay: (actor, opp) =>
-        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Foe is at 0' },
+        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Foe is at 0', reasonKey: 'foeZero' },
       preview: (actor, opp) => {
         const res = applyDisruptReduction(opp.score, opp.score - 6, opp.shields);
         return {
@@ -400,7 +402,7 @@
       canPlay: (actor, opp) =>
         Math.abs(actor.score - opp.score) >= 4
           ? { ok: true }
-          : { ok: false, reason: 'Scores within 3 pts' },
+          : { ok: false, reason: 'Scores within 3 pts', reasonKey: 'gap3' },
       preview: (actor, opp) => {
         const m = Math.floor((actor.score + opp.score) / 2);
         return {
@@ -422,7 +424,7 @@
       canPlay: (actor, opp) =>
         Math.abs(actor.score - opp.score) >= 6
           ? { ok: true }
-          : { ok: false, reason: 'Gap must be ≥ 6' },
+          : { ok: false, reason: 'Gap must be ≥ 6', reasonKey: 'gap6' },
       preview: (actor, opp) => {
         const shift = Math.floor(Math.abs(actor.score - opp.score) / 3);
         if (actor.score < opp.score) {
@@ -469,7 +471,7 @@
       canPlay: (actor) =>
         actor.shields < 2
           ? { ok: true }
-          : { ok: false, reason: 'Shield max (2)' },
+          : { ok: false, reason: 'Shield max (2)', reasonKey: 'shieldMax' },
       preview: (actor) => ({
         self: actor.score + 3,
         opp: null,
@@ -492,6 +494,64 @@
         opp: null,
         drawExtra: 1,
         detail: `${actor.score} + 4 = ${actor.score + 4} & draw 1 card`,
+      }),
+    },
+
+    // --- TRAP (Counter Secret) ---
+    {
+      id: 'mirror_trap',
+      name: 'Mirror Trap',
+      symbol: '↺ 50%',
+      cost: 1,
+      category: 'trap',
+      targetMode: 'self',
+      formula: 'Reflect 50% next attack',
+      baseWeight: 6.5,
+      canPlay: (actor) =>
+        !actor.trap
+          ? { ok: true }
+          : { ok: false, reason: 'Trap already set', reasonKey: 'trapActive' },
+      preview: (actor) => ({
+        self: actor.score + 1,
+        opp: null,
+        setTrap: true,
+        detail: `${actor.score} + 1 = ${actor.score + 1} & Mirror Trap set`,
+      }),
+    },
+
+    // --- AURA (3-Turn Ongoing Enchantment) ---
+    {
+      id: 'aura_boost',
+      name: 'Momentum Aura',
+      symbol: '+2 BOOST',
+      cost: 1,
+      category: 'aura',
+      targetMode: 'self',
+      formula: '3 turns: +2 to Boosts',
+      baseWeight: 6.0,
+      canPlay: () => ({ ok: true }),
+      preview: (actor) => ({
+        self: actor.score + 2,
+        opp: null,
+        setAura: { type: 'boost', turns: 3 },
+        detail: `${actor.score} + 2 = ${actor.score + 2} & Boost +2 Aura (3t)`,
+      }),
+    },
+    {
+      id: 'aura_income',
+      name: 'Income Aura',
+      symbol: '+3/TURN',
+      cost: 1,
+      category: 'aura',
+      targetMode: 'self',
+      formula: '3 turns: +3 per turn',
+      baseWeight: 6.0,
+      canPlay: () => ({ ok: true }),
+      preview: (actor) => ({
+        self: actor.score + 2,
+        opp: null,
+        setAura: { type: 'income', turns: 3 },
+        detail: `${actor.score} + 2 = ${actor.score + 2} & +3/Turn Aura (3t)`,
       }),
     },
   ];

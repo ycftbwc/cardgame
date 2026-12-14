@@ -72,7 +72,11 @@ try {
   const logItems = await page.locator('#history-list .history-item').count();
   if (logItems < 1) throw new Error('Expected equation log entries after Turn 1');
 
-  // 3. Rules modal check
+  // 3. Rules modal + Turkish language toggle check
+  await page.selectOption('#lang-select', 'tr');
+  const rulesBtnTr = await page.textContent('#btn-rules');
+  if (rulesBtnTr !== 'Kurallar') throw new Error(`Expected Turkish Rules button, got ${rulesBtnTr}`);
+
   await page.click('#btn-rules');
   const isOpen = await page.evaluate(() => document.getElementById('modal-rules').open);
   if (!isOpen) throw new Error('Rules dialog did not open');

@@ -9,6 +9,7 @@
   <script defer src="src/director.js"></script>
   <script defer src="src/engine.js"></script>
   <script defer src="src/ai.js"></script>
+  <script defer src="src/i18n.js"></script>
   <script defer src="src/ui.js"></script>
 </head>
 <body>
@@ -26,6 +27,14 @@
       </div>
 
       <div class="topbar-controls">
+        <label class="select-wrap" for="lang-select">
+          <span class="sr-only">Language</span>
+          <select id="lang-select" aria-label="Language">
+            <option value="en">EN</option>
+            <option value="tr">TR</option>
+          </select>
+        </label>
+
         <label class="select-wrap" for="mode-select">
           <span class="sr-only">Game mode</span>
           <select id="mode-select" aria-label="Game mode">
@@ -50,6 +59,11 @@
 
     <main class="table-rail">
       <div class="table-felt">
+        <div id="location-banner" class="location-banner">
+          <span id="location-name" class="location-name">Classic Felt</span>
+          <span id="location-desc" class="location-desc">Standard rules</span>
+        </div>
+
         <!-- Opponent Seat -->
         <section class="seat seat-opp" aria-label="Opponent seat">
           <div id="panel-p1" class="placard">
@@ -59,11 +73,15 @@
                 <span id="p1-turn-badge" class="turn-tag" hidden>Thinking…</span>
                 <span id="p1-intent" class="intent-badge" hidden>Intent</span>
               </div>
-              <div id="p1-shields" class="shield-badge" hidden>
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                </svg>
-                <span id="p1-shield-text" class="tabular">Shield ×1</span>
+              <div class="status-badges">
+                <div id="p1-shields" class="shield-badge" hidden>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  </svg>
+                  <span id="p1-shield-text" class="tabular">Shield ×1</span>
+                </div>
+                <span id="p1-trap" class="trap-badge" hidden>Trap</span>
+                <span id="p1-aura" class="aura-badge" hidden>Aura</span>
               </div>
             </div>
             <div class="score-row">
@@ -119,11 +137,15 @@
                 <span id="p0-name" class="player-name">You</span>
                 <span id="p0-turn-badge" class="turn-tag">Your Turn</span>
               </div>
-              <div id="p0-shields" class="shield-badge" hidden>
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                </svg>
-                <span id="p0-shield-text" class="tabular">Shield ×1</span>
+              <div class="status-badges">
+                <div id="p0-shields" class="shield-badge" hidden>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  </svg>
+                  <span id="p0-shield-text" class="tabular">Shield ×1</span>
+                </div>
+                <span id="p0-trap" class="trap-badge" hidden>Trap</span>
+                <span id="p0-aura" class="aura-badge" hidden>Aura</span>
               </div>
             </div>
             <div class="score-row">
@@ -149,7 +171,7 @@
 
     <details class="log-drawer">
       <summary class="log-summary">
-        <span>Table Log</span>
+        <span id="log-title">Table Log</span>
         <span id="log-count" class="log-count tabular">0 plays</span>
       </summary>
       <ol id="history-list" class="history-list"></ol>
@@ -164,14 +186,8 @@
       <button id="btn-close-rules" type="button" class="btn-ghost">Close</button>
     </div>
     <div class="dialog-body">
-      <p>Both players start at <strong>0</strong>. First player to reach the goal score (default <strong>100</strong>) wins. Landing squarely on the goal awards an <strong>Exact Hit</strong>.</p>
-      <ul class="rule-list">
-        <li><strong>One-Click Play:</strong> Each card shows who it affects (<em>You</em>, <em>Foe</em>, or <em>Both</em>). Hover to preview the new score, click to play it onto the felt.</li>
-        <li><strong>Energy &amp; Auto-Pass:</strong> Turn 1 opens with <strong>1 AP</strong>; every turn after grants <strong>2 AP</strong>. Playing 2 cards in one turn triggers a <strong>+2 Chain</strong> bonus. Your turn ends automatically when no playable moves remain.</li>
-        <li><strong>Free Redraw:</strong> Once per turn you can click <strong>Redraw (R)</strong> for 0 AP to swap your remaining hand for fresh cards.</li>
-        <li><strong>Enemy Intent:</strong> Axiom's placard previews its planned next move type so you can counter with Shield or disruption.</li>
-        <li><strong>Shortcuts:</strong> Press <code>1–5</code> to play a card, <code>R</code> to redraw, or <code>E</code> to end your turn early.</li>
-      </ul>
+      <p id="rules-intro"></p>
+      <ul id="rules-list" class="rule-list"></ul>
     </div>
   </dialog>
 
@@ -184,7 +200,7 @@
       <p id="result-summary" class="result-summary"></p>
       <div id="result-metrics" class="result-metrics"></div>
       <div class="chart-wrap">
-        <div class="chart-caption">Score Progression</div>
+        <div id="chart-caption" class="chart-caption">Score Progression</div>
         <svg id="result-chart" class="result-chart" viewBox="0 0 360 120" role="img" aria-label="Score progression chart"></svg>
       </div>
     </div>
