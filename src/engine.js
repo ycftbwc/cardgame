@@ -1,0 +1,277 @@
+(function (root) {
+  'use strict';
+
+  const OpDeck = (root.OpDeck = root.OpDeck || {});
+
+  const DEFAULT_CONFIG = {
+    targetScore: 100,
+    mode: 'ai', // 'ai' | 'local'
+    startingAp: 2,
+    handTargetSize: 5,
+    maxHandSize: 6,
+  };
+
+  function makePlayerState(id, name, isAi) {
+    return {
+      id,
+      name,
+      isAi,
+      score: 0,
+      shields: 0,
+      hand: [],
+      recentCardIds: [],
+      cardsPlayed: 0,
+    };
+  }
+
+  let uidCounter = 1;
+  function instantiateCard(cardDef) {
+    return {
+      uid: `c${uidCounter++}`,
+      id: cardDef.id,
+      name: cardDef.name,
+      cost: cardDef.cost,
+      category: cardDef.category,
+      targetMode: cardDef.targetMode,
+      formula: cardDef.formula,
+      shortHint: cardDef.shortHint,
+    };
+  }
+
+  function drawCards(state, playerIndex, count) {
+    const { CARD_BY_ID } = OpDeck.Cards;
+    const { drawCardForActor } = OpDeck.Director;
+    const actor = state.players[playerIndex];
+    const opp = state.players[1 - playerIndex];
+    const drawn = [];
+
+    for (let i = 0; i < count; i++) {
+      if (actor.hand.length >= state.config.maxHandSize) break;
+      const def = drawCardForActor({
+        actor,
+        opp,
+        turnCount: state.turn,
+        targetScore: state.config.targetScore,
+        stagnantTurns: state.stagnantTurns,
+        rng: state.rng,
+        telemetry: state.telemetry,
+      });
+      const inst = instantiateCard(def);
+      actor.hand.push(inst);
+      actor.recentCardIds = [...actor.recentCardIds.slice(-3), def.id];
+      drawn.push(inst);
+    }
+    return drawn;
+  }
+
+  function createMatch(options = {}) {
+    const config = { ...DEFAULT_CONFIG, ...options };
+    const seed =
+      options.seed !== undefined
+        ? options.seed >>> 0
+        : (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
+    const rng = OpDeck.Director.createRng(seed);
+
+    const p1 = makePlayerState('p1', config.mode === 'local' ? 'Player 1' : 'You', false);
+    const p2 = makePlayerState(
+      'p2',
+      config.mode === 'local' ? 'Player 2' : 'Axiom',
+      config.mode === 'ai'
+    );
+
+    const state = {
+      seed,
+      rng,
+      config,
+      turn: 1,
+      activeIndex: 0,
+      ap: 1, // Opening Turn 1 starts at 1 AP to balance first-mover tempo; 2 AP thereafter
+      players: [p1, p2],
+      peakScore: 0,
+      stagnantTurns: 0,
+      suddenDeath: false,
+      winnerIndex: null,
+      exactHit: false,
+      history: [],
+      scoreTimeline: [{ turn: 0, p1: 0, p2: 0 }],
+      leadChanges: 0,
+      lastLeader: null,
+      telemetry: {
+        comebackAssists: 0,
+        stallBreaks: 0,
+      },
+    };
+
+    drawCards(state, 0, config.handTargetSize);
+    drawCards(state, 1, config.handTargetSize);
+    return state;
+  }
+
+  function resolveTargetsForCard(cardDef) {
+    if (cardDef.targetMode === 'dual') return ['self', 'opp'];
+    if (cardDef.targetMode === 'self') return ['self'];
+    if (cardDef.targetMode === 'opp') return ['opp'];
+    return ['board'];
+  }
+
+  function getPlayPreview(state, playerIndex, cardUid, chosenTarget) {
+    const { CARD_BY_ID } = OpDeck.Cards;
+    const actor = state.players[playerIndex];
+    const opp = state.players[1 - playerIndex];
+    const cardInst = actor.hand.find((c) => c.uid === cardUid);
+    if (!cardInst) return { ok: false, reason: 'Card not in hand' };
+    if (state.winnerIndex !== null) return { ok: false, reason: 'Match already finished' };
+    if (state.activeIndex !== playerIndex) return { ok: false, reason: 'Not your turn' };
+    if (state.ap < cardInst.cost) return { ok: false, reason: `Needs ${cardInst.cost} AP` };
+
+    const def = CARD_BY_ID[cardInst.id];
+    const validTargets = resolveTargetsForCard(def);
+    const target = chosenTarget || validTargets[0];
+    if (!validTargets.includes(target)) {
+      return { ok: false, reason: 'Invalid target' };
+    }
+
+    const check = def.canPlay(actor, opp, target);
+    if (!check.ok) return check;
+
+    const preview = def.preview(actor, opp, target);
+    return {
+      ok: true,
+      card: def,
+      target,
+      preview,
+    };
+  }
+
+  function checkVictory(state) {
+    const p1 = state.players[0].score;
+    const p2 = state.players[1].score;
+    const target = state.config.targetScore;
+
+    if (p1 < target && p2 < target) return;
+
+    if (p1 >= target && p2 >= target) {
+      if (p1 === p2) {
+        state.suddenDeath = true;
+        return;
+      }
+      state.winnerIndex = p1 > p2 ? 0 : 1;
+      state.exactHit = state.players[state.winnerIndex].score === target;
+      return;
+    }
+
+    state.winnerIndex = p1 >= target ? 0 : 1;
+    state.exactHit = state.players[state.winnerIndex].score === target;
+  }
+
+  function updateLeaderTracking(state) {
+    const p1 = state.players[0].score;
+    const p2 = state.players[1].score;
+    const leader = p1 === p2 ? null : p1 > p2 ? 0 : 1;
+    if (leader !== null && state.lastLeader !== null && leader !== state.lastLeader) {
+      state.leadChanges += 1;
+    }
+    if (leader !== null) {
+      state.lastLeader = leader;
+    }
+  }
+
+  function playCard(state, playerIndex, cardUid, chosenTarget) {
+    const res = getPlayPreview(state, playerIndex, cardUid, chosenTarget);
+    if (!res.ok) return res;
+
+    const actor = state.players[playerIndex];
+    const opp = state.players[1 - playerIndex];
+    const { card, target, preview } = res;
+
+    const beforeSelf = actor.score;
+    const beforeOpp = opp.score;
+
+    state.ap -= card.cost;
+    actor.hand = actor.hand.filter((c) => c.uid !== cardUid);
+    actor.cardsPlayed += 1;
+
+    if (preview.self !== null && preview.self !== undefined) {
+      actor.score = Math.max(0, preview.self);
+    }
+    if (preview.opp !== null && preview.opp !== undefined) {
+      opp.score = Math.max(0, preview.opp);
+    }
+    if (preview.blockedByShield && opp.shields > 0) {
+      opp.shields -= 1;
+    }
+    if (preview.grantShield) {
+      actor.shields = Math.min(2, actor.shields + preview.grantShield);
+    }
+    if (preview.drawExtra) {
+      drawCards(state, playerIndex, preview.drawExtra);
+    }
+
+    updateLeaderTracking(state);
+    checkVictory(state);
+
+    const logEntry = {
+      turn: state.turn,
+      actorIndex: playerIndex,
+      actorName: actor.name,
+      cardId: card.id,
+      cardName: card.name,
+      cost: card.cost,
+      category: card.category,
+      target,
+      detail: preview.detail,
+      deltaSelf: actor.score - beforeSelf,
+      deltaOpp: opp.score - beforeOpp,
+      scoresAfter: [state.players[0].score, state.players[1].score],
+      blockedByShield: Boolean(preview.blockedByShield),
+    };
+    state.history.unshift(logEntry);
+
+    return { ok: true, entry: logEntry };
+  }
+
+  function endTurn(state) {
+    if (state.winnerIndex !== null) return { ok: false, reason: 'Match already finished' };
+
+    // Record timeline at end of full round (when P2 finishes) or every turn
+    const finishedPlayerIndex = state.activeIndex;
+    const nextIndex = 1 - finishedPlayerIndex;
+
+    if (finishedPlayerIndex === 1) {
+      const currentPeak = Math.max(state.players[0].score, state.players[1].score);
+      if (currentPeak > state.peakScore) {
+        state.peakScore = currentPeak;
+        state.stagnantTurns = 0;
+      } else {
+        state.stagnantTurns += 1;
+      }
+
+      state.scoreTimeline.push({
+        turn: state.turn,
+        p1: state.players[0].score,
+        p2: state.players[1].score,
+      });
+
+      state.turn += 1;
+    }
+
+    state.activeIndex = nextIndex;
+    state.ap = state.config.startingAp;
+
+    // Refill next player's hand up to handTargetSize (minimum 1 fresh draw if below maxHandSize)
+    const nextPlayer = state.players[nextIndex];
+    const needed = Math.max(1, state.config.handTargetSize - nextPlayer.hand.length);
+    drawCards(state, nextIndex, needed);
+
+    return { ok: true, activeIndex: state.activeIndex, turn: state.turn };
+  }
+
+  OpDeck.Engine = {
+    DEFAULT_CONFIG,
+    createMatch,
+    resolveTargetsForCard,
+    getPlayPreview,
+    playCard,
+    endTurn,
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : window);
