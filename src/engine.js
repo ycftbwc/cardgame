@@ -11,7 +11,14 @@
     maxHandSize: 6,
   };
 
-  const LOCATIONS = ['classic', 'fast_chain', 'tens_bonus', 'generous_guard'];
+  const LOCATIONS = [
+    'classic',
+    'fast_chain',
+    'tens_bonus',
+    'generous_guard',
+    'blood_moon',
+    'surge_felt',
+  ];
 
   function makePlayerState(id, name, isAi) {
     return {
@@ -22,6 +29,9 @@
       shields: 0,
       trap: false,
       aura: null,
+      empowered: false,
+      exposed: 0,
+      decay: 0,
       hand: [],
       recentCardIds: [],
       cardsPlayed: 0,
@@ -94,6 +104,9 @@
       activeIndex: 0,
       ap: 1, // Opening Turn 1 starts at 1 AP to balance first-mover tempo; 2 AP thereafter
       cardsPlayedThisTurn: 0,
+      categoriesPlayedThisTurn: [],
+      resonanceTriggeredThisTurn: false,
+      bountyClaimed: false,
       redrawsLeft: 1,
       players: [p1, p2],
       peakScore: 0,
@@ -144,11 +157,47 @@
     if (!check.ok) return check;
 
     const preview = def.preview(actor, opp, target);
+    // Apply live modifiers (Overclock, Exposed, Blood Moon) to preview so hover matches playCard
+    const effective = { ...preview };
+    if (effective.self !== null && effective.self !== undefined && actor.empowered && def.id !== 'empower') {
+      const gain = effective.self - actor.score;
+      if (gain > 0) {
+        effective.self = actor.score + Math.ceil(gain * 1.5);
+      }
+    }
+    if (effective.opp !== null && effective.opp !== undefined && def.category === 'disrupt') {
+      let extraDmg = 0;
+      if (state.location === 'blood_moon') extraDmg += 2;
+      if (actor.empowered) {
+        const baseLoss = Math.max(0, opp.score - effective.opp);
+        extraDmg += Math.floor(baseLoss * 0.5);
+      }
+      if (opp.exposed > 0) {
+        const curLoss = Math.max(0, opp.score - effective.opp) + extraDmg;
+        extraDmg += Math.floor(curLoss * 0.5);
+      }
+      if (extraDmg > 0) {
+        const rawNext = Math.max(0, effective.opp - extraDmg);
+        if (effective.shatterDefenses) {
+          effective.opp = rawNext;
+        } else {
+          const shieldCount = opp.shields || 0;
+          if (shieldCount > 0) {
+            const totalRawLoss = Math.max(0, opp.score - rawNext);
+            effective.opp = Math.max(0, opp.score - Math.floor(totalRawLoss / 2));
+            effective.blockedByShield = true;
+          } else {
+            effective.opp = rawNext;
+          }
+        }
+      }
+    }
+
     return {
       ok: true,
       card: def,
       target,
-      preview,
+      preview: effective,
     };
   }
 
@@ -200,6 +249,7 @@
     state.cardsPlayedThisTurn += 1;
     actor.hand = actor.hand.filter((c) => c.uid !== cardUid);
     actor.cardsPlayed += 1;
+    const extras = [];
 
     // Apply base preview changes
     if (preview.self !== null && preview.self !== undefined) {
@@ -208,31 +258,70 @@
     if (preview.opp !== null && preview.opp !== undefined) {
       opp.score = Math.max(0, preview.opp);
     }
-    if (preview.blockedByShield && opp.shields > 0) {
+    if (preview.shatterDefenses) {
+      opp.shields = 0;
+      opp.trap = false;
+    } else if (preview.blockedByShield && opp.shields > 0) {
       opp.shields -= 1;
     }
     if (preview.grantShield) {
       actor.shields = Math.min(2, actor.shields + preview.grantShield);
     }
     if (preview.setTrap) {
-      actor.trap = true;
+      actor.trap = preview.setTrap;
     }
     if (preview.setAura) {
       actor.aura = { ...preview.setAura };
+    }
+    if (preview.setEmpowered) {
+      actor.empowered = true;
+    } else if (actor.empowered && card.id !== 'empower' && (preview.self !== null || preview.opp !== null)) {
+      actor.empowered = false;
+      extras.push('Overclock');
+    }
+    if (preview.applyExposed) {
+      opp.exposed = Math.max(opp.exposed, preview.applyExposed);
+    }
+    if (preview.applyDecay) {
+      opp.decay = Math.max(opp.decay, preview.applyDecay);
+    }
+    if (preview.cleanseSelf) {
+      actor.decay = 0;
+      actor.exposed = 0;
+    }
+    if (preview.grantAp) {
+      state.ap += preview.grantAp;
     }
     if (preview.drawExtra) {
       drawCards(state, playerIndex, preview.drawExtra);
     }
 
-    const extras = [];
-
     // Trigger Mirror Trap if actor attacked opponent with a disruptor
-    if (card.category === 'disrupt' && opp.trap && opp.score < beforeOpp) {
+    if (card.category === 'disrupt' && opp.trap === 'mirror' && opp.score < beforeOpp) {
       const dmg = beforeOpp - opp.score;
       const reflected = Math.max(1, Math.floor(dmg / 2));
       actor.score = Math.max(0, actor.score - reflected);
       opp.trap = false;
       extras.push(`Trap -${reflected}`);
+    }
+
+    // Trigger Spike Trap if actor played a Boost while foe has Spike Trap
+    if (card.category === 'boost' && opp.trap === 'spike') {
+      actor.score = Math.max(0, actor.score - 6);
+      opp.trap = false;
+      extras.push('Spike -6');
+    }
+
+    // Trigger Thorns Aura if actor attacked opponent with a disruptor
+    if (card.category === 'disrupt' && opp.aura && opp.aura.type === 'thorns') {
+      actor.score = Math.max(0, actor.score - 3);
+      extras.push('Thorns -3');
+    }
+
+    // Trigger Siphon Aura when actor attacks
+    if (card.category === 'disrupt' && actor.aura && actor.aura.type === 'siphon') {
+      actor.score += 2;
+      extras.push('+2 Siphon');
     }
 
     // Trigger Momentum Aura on Boost cards
@@ -247,18 +336,38 @@
       extras.push('+2 Bastion');
     }
 
-    // 2-Card Chain Bonus (Fast Felt gives +3, otherwise +2)
+    // Chain Bonus: 2nd card = +2 (+3 on Fast Felt), 3rd+ card = +4 Mega Chain
     let chainBonus = 0;
-    if (state.cardsPlayedThisTurn >= 2) {
+    if (state.cardsPlayedThisTurn === 2) {
       chainBonus = state.location === 'fast_chain' ? 3 : 2;
       actor.score += chainBonus;
       extras.push(`+${chainBonus} Chain`);
+    } else if (state.cardsPlayedThisTurn >= 3) {
+      chainBonus = 4;
+      actor.score += chainBonus;
+      extras.push('+4 Mega Chain');
     }
+
+    // Suit Resonance: 2 cards of same category in one turn grants +2 once
+    if (!state.resonanceTriggeredThisTurn && state.categoriesPlayedThisTurn.includes(card.category)) {
+      state.resonanceTriggeredThisTurn = true;
+      actor.score += 2;
+      extras.push('+2 Resonance');
+    }
+    state.categoriesPlayedThisTurn.push(card.category);
 
     // Table Rule: Round-Number Felt (+2 if score ends in 0 and > 0)
     if (state.location === 'tens_bonus' && actor.score > 0 && actor.score % 10 === 0) {
       actor.score += 2;
       extras.push('+2 Round-10');
+    }
+
+    // Halfway Bounty: first player to reach 50% of goal claims +5 & +1 Shield
+    if (!state.bountyClaimed && actor.score >= Math.ceil(state.config.targetScore * 0.5)) {
+      state.bountyClaimed = true;
+      actor.score += 5;
+      actor.shields = Math.min(2, actor.shields + 1);
+      extras.push('+5 Bounty');
     }
 
     updateLeaderTracking(state);
@@ -327,12 +436,24 @@
     }
 
     state.activeIndex = nextIndex;
-    state.ap = state.config.startingAp;
+    state.ap =
+      state.location === 'surge_felt' && state.turn % 3 === 0
+        ? state.config.startingAp + 1
+        : state.config.startingAp;
     state.cardsPlayedThisTurn = 0;
+    state.categoriesPlayedThisTurn = [];
+    state.resonanceTriggeredThisTurn = false;
     state.redrawsLeft = 1;
 
-    // Tick active Aura for the upcoming player
+    // Tick active Aura & status effects for the upcoming player
     const nextPlayer = state.players[nextIndex];
+    if (nextPlayer.decay > 0) {
+      nextPlayer.score = Math.max(0, nextPlayer.score - 3);
+      nextPlayer.decay -= 1;
+    }
+    if (nextPlayer.exposed > 0) {
+      nextPlayer.exposed -= 1;
+    }
     if (nextPlayer.aura) {
       if (nextPlayer.aura.type === 'income') {
         nextPlayer.score += 3;

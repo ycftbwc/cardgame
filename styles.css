@@ -32,7 +32,6 @@
   --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --noise-url: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='180'%20height='180'%3E%3Cfilter%20id='n'%3E%3CfeTurbulence%20type='fractalNoise'%20baseFrequency='0.85'%20numOctaves='2'%20stitchTiles='stitch'/%3E%3C/filter%3E%3Crect%20width='180'%20height='180'%20filter='url(%23n)'/%3E%3C/svg%3E");
   --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.75) inset, 0 -1px 0 rgba(116, 92, 58, 0.14) inset,
     0 12px 24px rgba(0, 0, 0, 0.42), 0 2px 5px rgba(0, 0, 0, 0.4);
   --shadow-card-hover: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 -1px 0 rgba(116, 92, 58, 0.16) inset,
@@ -75,17 +74,6 @@ body::before {
     repeating-linear-gradient(90deg, transparent 0 118px, rgba(0, 0, 0, 0.38) 118px 120px, rgba(255, 190, 120, 0.045) 120px 122px, transparent 122px 240px),
     repeating-linear-gradient(0deg, rgba(255, 176, 96, 0.025) 0 2px, transparent 2px 7px, rgba(0, 0, 0, 0.05) 7px 8px, transparent 8px 15px),
     linear-gradient(180deg, #2b1a10, #17100b 58%, #0b0706);
-}
-
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image: var(--noise-url);
-  opacity: 0.055;
-  mix-blend-mode: overlay;
 }
 
 ::selection {
@@ -198,8 +186,8 @@ body::after {
 }
 
 @keyframes suddenPillPulse {
-  0%, 100% { filter: brightness(1); }
-  50% { filter: brightness(1.25); }
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.82; transform: scale(1.03); }
 }
 
 .topbar-controls {
@@ -316,17 +304,6 @@ button:disabled {
 .table-rail::before {
   content: "";
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background-image: var(--noise-url);
-  opacity: 0.16;
-  mix-blend-mode: overlay;
-}
-
-.table-rail::after {
-  content: "";
-  position: absolute;
   inset: 6px;
   border-radius: 19px;
   pointer-events: none;
@@ -349,12 +326,11 @@ button:disabled {
     inset 18px 0 34px rgba(0, 0, 0, 0.24),
     inset -18px 0 34px rgba(0, 0, 0, 0.24),
     0 1px 0 rgba(255, 214, 150, 0.18);
-  --spot-x: 50%;
-  --spot-y: 42%;
   --spot-tint: 232, 185, 86;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  contain: layout style;
 }
 
 .table-felt[data-leader="p0"] {
@@ -365,24 +341,20 @@ button:disabled {
   --spot-tint: 110, 168, 254;
 }
 
-.table-felt[data-sudden="true"] {
-  animation: suddenTablePulse 1.15s ease-in-out infinite;
-}
-
-@keyframes suddenTablePulse {
-  0%, 100% { box-shadow: inset 0 2px 3px rgba(255, 240, 200, 0.16), inset 0 -18px 34px rgba(0, 0, 0, 0.42), inset 0 0 42px rgba(220, 60, 70, 0.12), 0 1px 0 rgba(255, 214, 150, 0.18); }
-  50% { box-shadow: inset 0 2px 3px rgba(255, 240, 200, 0.16), inset 0 -18px 34px rgba(0, 0, 0, 0.42), inset 0 0 64px rgba(220, 60, 70, 0.3), 0 1px 0 rgba(255, 214, 150, 0.18); }
-}
-
-.table-felt::before {
+.table-felt[data-sudden="true"]::before {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  background-image: var(--noise-url);
-  opacity: 0.15;
-  mix-blend-mode: overlay;
+  box-shadow: inset 0 0 64px rgba(220, 60, 70, 0.34);
+  animation: suddenTablePulse 1.15s ease-in-out infinite;
+  z-index: 0;
+}
+
+@keyframes suddenTablePulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
 }
 
 .table-felt > * {
@@ -403,19 +375,33 @@ button:disabled {
   content: "";
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(ellipse 62% 48% at var(--spot-x, 50%) var(--spot-y, 42%), rgba(var(--spot-tint, 232, 185, 86), 0.2), rgba(255, 225, 160, 0.1) 45%, transparent 68%),
-    radial-gradient(ellipse 95% 80% at 50% 100%, rgba(0, 0, 0, 0.22), transparent 55%);
-  opacity: 0.78;
-  transition: opacity 600ms var(--ease-out);
+  background: radial-gradient(ellipse 95% 80% at 50% 100%, rgba(0, 0, 0, 0.22), transparent 55%);
+  opacity: 0.82;
 }
 
-.table-felt[data-phase="late"] .felt-lighting::before {
+.felt-spotlight {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 680px;
+  height: 460px;
+  margin-left: -340px;
+  margin-top: -230px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse 52% 48% at 50% 50%, rgba(var(--spot-tint, 232, 185, 86), 0.22), rgba(255, 225, 160, 0.09) 45%, transparent 70%);
+  transform: translate3d(var(--spot-dx, 0px), var(--spot-dy, 0px), 0);
+  will-change: transform;
+  opacity: 0.78;
+  transition: opacity 450ms var(--ease-out);
+  pointer-events: none;
+}
+
+.table-felt[data-phase="late"] .felt-spotlight {
   opacity: 0.95;
 }
 
-.table-felt[data-phase="closing"] .felt-lighting::before,
-.table-felt[data-phase="sudden"] .felt-lighting::before {
+.table-felt[data-phase="closing"] .felt-spotlight,
+.table-felt[data-phase="sudden"] .felt-spotlight {
   opacity: 1;
 }
 
@@ -542,21 +528,11 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  contain: layout style;
   box-shadow:
     inset 0 1px 0 rgba(255, 226, 170, 0.16),
     inset 0 -10px 20px rgba(0, 0, 0, 0.34),
     0 8px 20px rgba(0, 0, 0, 0.38);
-}
-
-.placard::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background-image: var(--noise-url);
-  opacity: 0.1;
-  mix-blend-mode: overlay;
 }
 
 .placard > * {
@@ -566,12 +542,21 @@ button:disabled {
 
 .placard.is-active {
   border-color: rgba(229, 169, 59, 0.85);
+}
+
+.placard.is-active::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 0 1px rgba(229, 169, 59, 0.28), 0 0 26px rgba(229, 169, 59, 0.26);
   animation: activeGlow 2.2s ease-in-out infinite;
 }
 
 @keyframes activeGlow {
-  0%, 100% { box-shadow: inset 0 1px 0 rgba(255, 226, 170, 0.2), inset 0 -10px 20px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(229, 169, 59, 0.12), 0 8px 20px rgba(0, 0, 0, 0.38), 0 0 18px rgba(229, 169, 59, 0.14); }
-  50% { box-shadow: inset 0 1px 0 rgba(255, 226, 170, 0.24), inset 0 -10px 20px rgba(0, 0, 0, 0.34), 0 0 0 1px rgba(229, 169, 59, 0.28), 0 8px 20px rgba(0, 0, 0, 0.38), 0 0 28px rgba(229, 169, 59, 0.26); }
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
 }
 
 .placard.is-winner {
@@ -664,8 +649,8 @@ button:disabled {
 }
 
 @keyframes intentPulse {
-  0%, 100% { filter: brightness(1); }
-  50% { filter: brightness(1.18); }
+  0%, 100% { opacity: 0.86; }
+  50% { opacity: 1; }
 }
 
 .intent-badge.is-attack {
@@ -698,8 +683,56 @@ button:disabled {
 
 .shield-badge,
 .trap-badge,
-.aura-badge {
+.aura-badge,
+.empowered-badge,
+.exposed-badge,
+.decay-badge {
   white-space: nowrap;
+}
+
+.empowered-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(229, 169, 59, 0.22);
+  color: #ffe29a;
+  border: 1px solid rgba(229, 169, 59, 0.55);
+}
+
+.exposed-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(240, 120, 131, 0.2);
+  color: #ffb3ba;
+  border: 1px solid rgba(240, 120, 131, 0.5);
+}
+
+.decay-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(163, 230, 53, 0.16);
+  color: #bef264;
+  border: 1px solid rgba(163, 230, 53, 0.42);
+}
+
+.bounty-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(229, 169, 59, 0.16);
+  color: #f4d382;
+  border: 1px solid rgba(229, 169, 59, 0.4);
+}
+
+.bounty-pill.is-claimed {
+  opacity: 0.55;
+  text-decoration: line-through;
 }
 
 .shield-badge {
@@ -830,14 +863,15 @@ button:disabled {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.38) 50%, transparent 70%);
-  background-size: 220% 100%;
+  width: 60%;
+  background: linear-gradient(105deg, transparent 15%, rgba(255, 255, 255, 0.36) 50%, transparent 85%);
+  will-change: transform;
   animation: progressSheen 2.8s ease-in-out infinite;
 }
 
 @keyframes progressSheen {
-  0% { background-position: 120% 0; }
-  45%, 100% { background-position: -120% 0; }
+  0% { transform: translate3d(-120%, 0, 0); }
+  50%, 100% { transform: translate3d(260%, 0, 0); }
 }
 
 .progress-opp {
@@ -892,16 +926,6 @@ button:disabled {
     repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.13) 0 2px, transparent 2px 10px),
     radial-gradient(circle at 50% 50%, rgba(232, 185, 86, 0.22) 0 9px, transparent 10px);
   box-shadow: inset 0 0 0 1px rgba(8, 18, 36, 0.55), inset 0 0 14px rgba(0, 0, 0, 0.32);
-}
-
-.card-back::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: var(--noise-url);
-  opacity: 0.1;
-  mix-blend-mode: overlay;
-  pointer-events: none;
 }
 
 .opp-hand-fan .card-back {
@@ -1048,8 +1072,8 @@ button:disabled {
 }
 
 @keyframes slotPulse {
-  0%, 100% { border-color: rgba(232, 185, 86, 0.28); }
-  50% { border-color: rgba(232, 185, 86, 0.48); }
+  0%, 100% { opacity: 0.75; }
+  50% { opacity: 1; }
 }
 
 .play-ring {
@@ -1205,9 +1229,7 @@ button:disabled {
   min-height: 152px;
   padding: 6px;
   border-radius: 10px;
-  background:
-    radial-gradient(130% 95% at var(--mx) var(--my), rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0) 46%),
-    linear-gradient(145deg, #fffaf0 0%, var(--card-stock) 38%, #eadfc8 78%, #dccdb0 100%);
+  background: linear-gradient(145deg, #fffaf0 0%, var(--card-stock) 38%, #eadfc8 78%, #dccdb0 100%);
   color: var(--card-ink);
   border: 1px solid #b3a182;
   box-shadow: var(--shadow-card);
@@ -1215,10 +1237,9 @@ button:disabled {
   flex-direction: column;
   align-items: stretch;
   justify-content: space-between;
+  contain: layout style;
   transform: rotate(var(--rest-rot));
   transition: transform 150ms var(--ease-out), box-shadow 180ms var(--ease-out), opacity 150ms var(--ease-out), filter 180ms var(--ease-out);
-  transform-style: preserve-3d;
-  will-change: transform;
 }
 
 .play-card::before {
@@ -1228,23 +1249,9 @@ button:disabled {
   z-index: 2;
   border-radius: 9px;
   pointer-events: none;
-  background:
-    linear-gradient(118deg, transparent 32%, rgba(255, 255, 255, 0.5) 46%, rgba(255, 255, 255, 0.08) 56%, transparent 68%),
-    radial-gradient(420px circle at var(--mx) var(--my), rgba(255, 255, 255, 0.62), transparent 46%);
+  background: linear-gradient(118deg, transparent 32%, rgba(255, 255, 255, 0.5) 46%, rgba(255, 255, 255, 0.08) 56%, transparent 68%);
   opacity: 0;
   transition: opacity 160ms var(--ease-out);
-}
-
-.play-card::after {
-  content: "";
-  position: absolute;
-  inset: 1px;
-  z-index: 3;
-  border-radius: 9px;
-  pointer-events: none;
-  background-image: var(--noise-url);
-  opacity: 0.05;
-  mix-blend-mode: overlay;
 }
 
 .play-card-inner {
@@ -1265,13 +1272,6 @@ button:disabled {
     inset 0 0 0 1px rgba(255, 255, 255, 0.55),
     inset 0 0 16px rgba(120, 92, 48, 0.13),
     inset 0 -8px 14px rgba(120, 92, 48, 0.07);
-  animation: cardBreathe 5.5s ease-in-out infinite alternate;
-  animation-delay: var(--deal-delay, 0ms);
-}
-
-@keyframes cardBreathe {
-  from { transform: translateY(0); }
-  to { transform: translateY(-1px); }
 }
 
 .play-card[data-category="boost"] .play-card-inner {

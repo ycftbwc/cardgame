@@ -7,6 +7,10 @@
     return {
       score: p.score,
       shields: p.shields,
+      trap: p.trap,
+      empowered: p.empowered,
+      exposed: p.exposed,
+      decay: p.decay,
       hand: p.hand.slice(),
     };
   }
@@ -22,26 +26,59 @@
     const nextOpp = clonePlayerSlim(opp);
 
     if (preview.self !== null && preview.self !== undefined) {
-      nextActor.score = Math.max(0, preview.self);
+      let nextSelf = preview.self;
+      if (actor.empowered && def.id !== 'empower') {
+        const gain = nextSelf - actor.score;
+        if (gain > 0) nextSelf = actor.score + Math.ceil(gain * 1.5);
+      }
+      nextActor.score = Math.max(0, nextSelf);
     }
     if (preview.opp !== null && preview.opp !== undefined) {
-      nextOpp.score = Math.max(0, preview.opp);
+      let nextOppScore = preview.opp;
+      if (def.category === 'disrupt' && actor.empowered) {
+        const loss = Math.max(0, opp.score - nextOppScore);
+        nextOppScore = Math.max(0, nextOppScore - Math.floor(loss * 0.5));
+      }
+      if (def.category === 'disrupt' && opp.exposed > 0) {
+        const loss = Math.max(0, opp.score - nextOppScore);
+        nextOppScore = Math.max(0, nextOppScore - Math.floor(loss * 0.5));
+      }
+      nextOpp.score = Math.max(0, nextOppScore);
     }
-    if (preview.blockedByShield && nextOpp.shields > 0) {
+    if (preview.shatterDefenses) {
+      nextOpp.shields = 0;
+      nextOpp.trap = false;
+    } else if (preview.blockedByShield && nextOpp.shields > 0) {
       nextOpp.shields -= 1;
     }
     if (preview.grantShield) {
       nextActor.shields = Math.min(2, nextActor.shields + preview.grantShield);
+    }
+    if (preview.setEmpowered) {
+      nextActor.empowered = true;
+    } else if (nextActor.empowered && def.id !== 'empower') {
+      nextActor.empowered = false;
+    }
+    if (preview.cleanseSelf) {
+      nextActor.decay = 0;
+      nextActor.exposed = 0;
     }
     nextActor.hand = nextActor.hand.filter((c) => c.uid !== cardInst.uid);
 
     return {
       actor: nextActor,
       opp: nextOpp,
+      grantAp: preview.grantAp || 0,
       drawBonus: preview.drawExtra ? 5.5 : 0,
       shieldBonus: preview.grantShield ? 4 : 0,
       trapBonus: preview.setTrap ? 4.5 : 0,
       auraBonus: preview.setAura ? 5.0 : 0,
+      statusBonus:
+        (preview.setEmpowered ? 4.5 : 0) +
+        (preview.applyExposed ? 4.5 : 0) +
+        (preview.applyDecay ? 5.0 : 0) +
+        (preview.grantAp ? 4.0 : 0) +
+        (preview.shatterDefenses && (opp.shields > 0 || opp.trap) ? 4.0 : 0),
     };
   }
 
@@ -136,7 +173,7 @@
           actor,
           opp,
           targetScore,
-          sim1.drawBonus + sim1.shieldBonus + sim1.trapBonus + sim1.auraBonus
+          sim1.drawBonus + sim1.shieldBonus + sim1.trapBonus + sim1.auraBonus + sim1.statusBonus
         );
 
         // Immediate winning 1st card always wins priority
@@ -146,8 +183,8 @@
         }
 
         let lineBest = val1Only;
-        const remAp = ap - card1.cost;
-        const considerPairs = remAp > 0 && (settings.pairChance >= 1 || state.rng() <= settings.pairChance);
+        const remAp = ap - card1.cost + (sim1.grantAp || 0);
+        const considerPairs = remAp >= 0 && (settings.pairChance >= 1 || state.rng() <= settings.pairChance);
         if (considerPairs) {
           for (const card2 of sim1.actor.hand) {
             if (card2.cost > remAp) continue;
@@ -162,8 +199,9 @@
                 actor,
                 opp,
                 targetScore,
-                sim1.drawBonus + sim1.shieldBonus + sim1.trapBonus + sim1.auraBonus +
-                  sim2.drawBonus + sim2.shieldBonus + sim2.trapBonus + sim2.auraBonus
+                sim1.drawBonus + sim1.shieldBonus + sim1.trapBonus + sim1.auraBonus + sim1.statusBonus +
+                  sim2.drawBonus + sim2.shieldBonus + sim2.trapBonus + sim2.auraBonus + sim2.statusBonus +
+                  2 // 2-card chain bonus
               );
               if (val2 > lineBest) {
                 lineBest = val2;

@@ -64,7 +64,7 @@
       if ((card.id === 'mul_1_5' || card.id === 'mul_2' || card.id === 'pct_25' || card.id === 'root_boost') && actor.score === 0) {
         w *= 0.03;
       }
-      if ((card.id === 'sub_5' || card.id === 'sub_9' || card.id === 'sub_15' || card.id === 'root_drain' || card.id === 'steal_6') && opp.score === 0) {
+      if ((card.id === 'sub_5' || card.id === 'sub_9' || card.id === 'sub_15' || card.id === 'root_drain' || card.id === 'steal_6' || card.id === 'vampiric' || card.id === 'finisher') && opp.score === 0) {
         w *= 0.08;
       }
       if ((card.id === 'div_2' || card.id === 'tax_25') && opp.score < 8) {
@@ -73,10 +73,22 @@
       if (card.id === 'barrier' && actor.shields >= 2) {
         w *= 0.02;
       }
-      if (card.id === 'mirror_trap' && actor.trap) {
+      if ((card.id === 'mirror_trap' || card.id === 'spike_trap') && actor.trap) {
         w *= 0.02;
       }
-      if ((card.id === 'aura_boost' || card.id === 'aura_income') && actor.aura) {
+      if (card.id === 'empower' && actor.empowered) {
+        w *= 0.02;
+      }
+      if (card.id === 'shatter' && opp.shields === 0 && !opp.trap) {
+        w *= 0.45;
+      }
+      if (card.id === 'cleanse' && actor.decay === 0 && actor.exposed === 0) {
+        w *= 0.5;
+      }
+      if (card.id === 'underdog' && actor.score >= opp.score) {
+        w *= 0.55;
+      }
+      if ((card.id === 'aura_boost' || card.id === 'aura_income' || card.id === 'aura_thorns' || card.id === 'aura_siphon') && actor.aura) {
         w *= 0.15;
       }
       if (card.id === 'arith_mean' && Math.abs(diff) < 8) {

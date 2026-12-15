@@ -105,6 +105,7 @@
 
     locationName: document.getElementById('location-name'),
     locationDesc: document.getElementById('location-desc'),
+    bountyPill: document.getElementById('bounty-pill'),
 
     panels: [document.getElementById('panel-p0'), document.getElementById('panel-p1')],
     names: [document.getElementById('p0-name'), document.getElementById('p1-name')],
@@ -115,12 +116,16 @@
     shieldsText: [document.getElementById('p0-shield-text'), document.getElementById('p1-shield-text')],
     traps: [document.getElementById('p0-trap'), document.getElementById('p1-trap')],
     auras: [document.getElementById('p0-aura'), document.getElementById('p1-aura')],
+    empowered: [document.getElementById('p0-empowered'), document.getElementById('p1-empowered')],
+    exposed: [document.getElementById('p0-exposed'), document.getElementById('p1-exposed')],
+    decay: [document.getElementById('p0-decay'), document.getElementById('p1-decay')],
     scores: [document.getElementById('p0-score'), document.getElementById('p1-score')],
     goals: [document.getElementById('p0-goal'), document.getElementById('p1-goal')],
     progress: [document.getElementById('p0-progress'), document.getElementById('p1-progress')],
     previews: [document.getElementById('p0-preview'), document.getElementById('p1-preview')],
 
     tableFelt: document.querySelector('.table-felt'),
+    feltSpotlight: document.querySelector('.felt-spotlight'),
     playMat: document.querySelector('.play-mat'),
     oppHandFan: document.getElementById('opp-hand-fan'),
     playedSlot: document.getElementById('played-slot'),
@@ -209,9 +214,12 @@
       state.turn,
       state.config.startingAp,
       state.config.targetScore,
+      state.location,
       (state.config.profile && state.config.profile.elo) || '',
-      human.score, human.shields, human.trap ? 1 : 0, auraKey(human),
-      ai.score, ai.shields, ai.trap ? 1 : 0, auraKey(ai),
+      human.score, human.shields, human.trap || '', auraKey(human),
+      human.empowered ? 1 : 0, human.exposed, human.decay,
+      ai.score, ai.shields, ai.trap || '', auraKey(ai),
+      ai.empowered ? 1 : 0, ai.exposed, ai.decay,
       ai.hand.map((c) => c.uid).join(','),
     ].join('|');
     if (key === intentCacheKey) return intentCacheValue;
@@ -224,8 +232,9 @@
     if (!category || !els.tableFelt || reducedMotion()) return;
     els.tableFelt.dataset.flash = category;
     els.tableFelt.classList.remove('is-flashing');
-    void els.tableFelt.offsetWidth;
-    els.tableFelt.classList.add('is-flashing');
+    requestAnimationFrame(() => {
+      if (els.tableFelt) els.tableFelt.classList.add('is-flashing');
+    });
     if (flashTimer) window.clearTimeout(flashTimer);
     flashTimer = window.setTimeout(() => {
       els.tableFelt.classList.remove('is-flashing');
@@ -253,8 +262,9 @@
   function restartCssAnimation(el, className) {
     if (!el || reducedMotion()) return;
     el.classList.remove(className);
-    void el.offsetWidth;
-    el.classList.add(className);
+    requestAnimationFrame(() => {
+      if (el) el.classList.add(className);
+    });
   }
 
   function animateScore(el, target) {
@@ -273,8 +283,9 @@
     const startTime = performance.now();
     const duration = 430;
     el.classList.remove('is-counting');
-    void el.offsetWidth;
-    el.classList.add('is-counting');
+    requestAnimationFrame(() => {
+      if (el && el._scoreRaf) el.classList.add('is-counting');
+    });
     const step = (now) => {
       const t = Math.min(1, (now - startTime) / duration);
       const eased = 1 - Math.pow(1 - t, 3);
@@ -315,19 +326,24 @@
   }
 
   function setCardPointerGlow(el, clientX, clientY) {
-    const rect = el.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const px = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-    const py = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
-    el.style.setProperty('--mx', `${Math.round(px * 100)}%`);
-    el.style.setProperty('--my', `${Math.round(py * 100)}%`);
-    el.style.setProperty('--ry', `${((px - 0.5) * 14).toFixed(2)}deg`);
-    el.style.setProperty('--rx', `${((0.5 - py) * 10).toFixed(2)}deg`);
+    if (el._tiltRaf) cancelAnimationFrame(el._tiltRaf);
+    el._tiltRaf = requestAnimationFrame(() => {
+      el._tiltRaf = null;
+      const rect = el._cachedRect || (el._cachedRect = el.getBoundingClientRect());
+      if (!rect.width || !rect.height) return;
+      const px = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+      const py = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
+      el.style.setProperty('--ry', `${((px - 0.5) * 14).toFixed(2)}deg`);
+      el.style.setProperty('--rx', `${((0.5 - py) * 10).toFixed(2)}deg`);
+    });
   }
 
   function resetCardPointerGlow(el) {
-    el.style.setProperty('--mx', '50%');
-    el.style.setProperty('--my', '18%');
+    if (el._tiltRaf) {
+      cancelAnimationFrame(el._tiltRaf);
+      el._tiltRaf = null;
+    }
+    el._cachedRect = null;
     el.style.setProperty('--ry', '0deg');
     el.style.setProperty('--rx', '0deg');
   }
@@ -485,6 +501,10 @@
     const loc = tr.locations[state.location] || tr.locations.classic;
     setText(els.locationName, `${tr.locationPrefix}: ${loc.name}`);
     setText(els.locationDesc, loc.desc);
+    if (els.bountyPill) {
+      setText(els.bountyPill, state.bountyClaimed ? tr.bountyClaimedTag : tr.bountyTag);
+      els.bountyPill.classList.toggle('is-claimed', !!state.bountyClaimed);
+    }
 
     for (let i = 0; i < 2; i++) {
       const p = state.players[i];
@@ -505,21 +525,37 @@
 
       if (p.trap) {
         els.traps[i].hidden = false;
-        setText(els.traps[i], tr.trapText);
+        setText(els.traps[i], tr.trapText(p.trap));
       } else {
         els.traps[i].hidden = true;
       }
 
       if (p.aura) {
         els.auras[i].hidden = false;
-        setText(
-          els.auras[i],
+        const auraLabel =
           p.aura.type === 'boost'
             ? tr.auraBoostText(p.aura.turns)
-            : tr.auraIncomeText(p.aura.turns)
-        );
+            : p.aura.type === 'income'
+            ? tr.auraIncomeText(p.aura.turns)
+            : p.aura.type === 'thorns'
+            ? tr.auraThornsText(p.aura.turns)
+            : tr.auraSiphonText(p.aura.turns);
+        setText(els.auras[i], auraLabel);
       } else {
         els.auras[i].hidden = true;
+      }
+
+      if (els.empowered[i]) {
+        els.empowered[i].hidden = !p.empowered;
+        if (p.empowered) setText(els.empowered[i], tr.empoweredText);
+      }
+      if (els.exposed[i]) {
+        els.exposed[i].hidden = !(p.exposed > 0);
+        if (p.exposed > 0) setText(els.exposed[i], tr.exposedText(p.exposed));
+      }
+      if (els.decay[i]) {
+        els.decay[i].hidden = !(p.decay > 0);
+        if (p.decay > 0) setText(els.decay[i], tr.decayText(p.decay));
       }
 
       if (state.winnerIndex === i) {
@@ -645,7 +681,11 @@
   function renderCenterTable() {
     const tr = t();
     const turnMaxAp =
-      state.turn === 1 && state.activeIndex === 0 ? 1 : state.config.startingAp;
+      state.turn === 1 && state.activeIndex === 0
+        ? 1
+        : state.location === 'surge_felt' && state.turn % 3 === 0
+        ? state.config.startingAp + 1
+        : state.config.startingAp;
     while (els.apPips.children.length < turnMaxAp) {
       const pip = document.createElement('span');
       els.apPips.appendChild(pip);
@@ -766,9 +806,12 @@
 
     const signature = [
       displayedIndex, active, state.turn, state.ap, state.winnerIndex,
+      state.location, state.bountyClaimed ? 1 : 0, state.cardsPlayedThisTurn,
       aiBusy ? 1 : 0, lang, actor.isAi ? 1 : 0,
-      actor.score, actor.shields, actor.trap ? 1 : 0, auraKey(actor),
-      opp.score, opp.shields, opp.trap ? 1 : 0, auraKey(opp),
+      actor.score, actor.shields, actor.trap || '', auraKey(actor),
+      actor.empowered ? 1 : 0, actor.exposed, actor.decay,
+      opp.score, opp.shields, opp.trap || '', auraKey(opp),
+      opp.empowered ? 1 : 0, opp.exposed, opp.decay,
       actor.hand.map((c) => `${c.uid}:${c.id}`).join(','),
     ].join('|');
     if (signature === handCacheKey && els.handGrid.children.length === actor.hand.length) {
@@ -1182,7 +1225,11 @@
   els.btnRedraw.addEventListener('click', handleRedraw);
   els.btnEndTurn.addEventListener('click', handleEndTurn);
 
-  if (els.tableFelt) {
+  if (els.tableFelt && els.feltSpotlight) {
+    let cachedFeltRect = null;
+    window.addEventListener('resize', () => {
+      cachedFeltRect = null;
+    }, { passive: true });
     els.tableFelt.addEventListener(
       'pointermove',
       (event) => {
@@ -1191,19 +1238,20 @@
         const clientY = event.clientY;
         spotRaf = requestAnimationFrame(() => {
           spotRaf = null;
-          const rect = els.tableFelt.getBoundingClientRect();
+          const rect = cachedFeltRect || (cachedFeltRect = els.tableFelt.getBoundingClientRect());
           if (!rect.width || !rect.height) return;
-          const px = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-          const py = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
-          els.tableFelt.style.setProperty('--spot-x', `${Math.round(px * 100)}%`);
-          els.tableFelt.style.setProperty('--spot-y', `${Math.round(py * 100)}%`);
+          const dx = Math.round(clientX - (rect.left + rect.width * 0.5));
+          const dy = Math.round(clientY - (rect.top + rect.height * 0.42));
+          els.feltSpotlight.style.setProperty('--spot-dx', `${dx}px`);
+          els.feltSpotlight.style.setProperty('--spot-dy', `${dy}px`);
         });
       },
       { passive: true }
     );
     els.tableFelt.addEventListener('pointerleave', () => {
-      els.tableFelt.style.setProperty('--spot-x', '50%');
-      els.tableFelt.style.setProperty('--spot-y', '42%');
+      cachedFeltRect = null;
+      els.feltSpotlight.style.setProperty('--spot-dx', '0px');
+      els.feltSpotlight.style.setProperty('--spot-dy', '0px');
     });
   }
 

@@ -55,6 +55,12 @@ try {
   const lightingVisible = await page.locator('.felt-lighting').isVisible();
   if (!lightingVisible) throw new Error('Expected photoreal felt lighting overlay to be visible');
 
+  const spotlightExists = await page.locator('.felt-spotlight').count();
+  if (spotlightExists !== 1) throw new Error('Expected GPU-composited felt spotlight element');
+
+  const bountyVisible = await page.locator('#bounty-pill').isVisible();
+  if (!bountyVisible) throw new Error('Expected Halfway Bounty pill to be visible');
+
   const reducedMotion = await page.evaluate(
     () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );

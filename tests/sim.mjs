@@ -57,10 +57,36 @@ function assert(cond, msg) {
   const trapMatch = OpDeck.Engine.createMatch({ seed: 99, location: 'classic' });
   trapMatch.players[0].score = 30;
   trapMatch.players[1].score = 30;
-  trapMatch.players[1].trap = true;
+  trapMatch.players[1].trap = 'mirror';
   trapMatch.players[0].hand = [{ uid: 't1', id: 'sub_9', name: 'Cut −9', symbol: '−9', cost: 1, category: 'disrupt', targetMode: 'opp', formula: 'Foe − 9' }];
   const trapPlay = OpDeck.Engine.playCard(trapMatch, 0, 't1', 'opp');
   assert(trapPlay.ok && trapMatch.players[1].score === 21 && trapMatch.players[0].score === 26 && !trapMatch.players[1].trap, 'Mirror Trap should reflect 4 pts back');
+
+  // Spike Trap, Overclock, Decay, Shatter & Resonance tests
+  const spikeMatch = OpDeck.Engine.createMatch({ seed: 101, location: 'classic' });
+  spikeMatch.players[0].score = 20;
+  spikeMatch.players[1].trap = 'spike';
+  spikeMatch.players[0].hand = [{ uid: 's1', id: 'add_4', name: 'Quick +4', symbol: '+4', cost: 1, category: 'boost', targetMode: 'self', formula: 'You + 4' }];
+  OpDeck.Engine.playCard(spikeMatch, 0, 's1', 'self');
+  assert(spikeMatch.players[0].score === 18 && !spikeMatch.players[1].trap, `Spike Trap should deal -6 on Boost (got ${spikeMatch.players[0].score})`);
+
+  const mechMatch = OpDeck.Engine.createMatch({ seed: 102, location: 'classic' });
+  mechMatch.ap = 3;
+  mechMatch.players[0].score = 10;
+  mechMatch.players[1].score = 40;
+  mechMatch.players[1].shields = 2;
+  mechMatch.players[1].trap = 'mirror';
+  mechMatch.players[0].hand = [
+    { uid: 'm1', id: 'empower', name: 'Overclock', symbol: '⚡+50%', cost: 1, category: 'boost', targetMode: 'self', formula: 'You +3 & next card +50%' },
+    { uid: 'm2', id: 'add_4', name: 'Quick +4', symbol: '+4', cost: 1, category: 'boost', targetMode: 'self', formula: 'You + 4' },
+    { uid: 'm3', id: 'shatter', name: 'Shatter', symbol: '⊘ −6', cost: 1, category: 'disrupt', targetMode: 'opp', formula: 'Break Shield/Trap & −6' },
+  ];
+  OpDeck.Engine.playCard(mechMatch, 0, 'm1', 'self'); // 10 + 3 = 13, empowered
+  OpDeck.Engine.playCard(mechMatch, 0, 'm2', 'self'); // 13 + 6(overclock) + 2(chain) + 2(resonance) = 23
+  assert(mechMatch.players[0].score === 23 && !mechMatch.players[0].empowered, `Overclock + Chain + Resonance should reach 23 (got ${mechMatch.players[0].score})`);
+  OpDeck.Engine.playCard(mechMatch, 0, 'm3', 'opp'); // Shatter breaks shields+trap, -10 on P1, +4 mega chain on P0 -> 27
+  assert(mechMatch.players[1].shields === 0 && !mechMatch.players[1].trap && mechMatch.players[1].score === 30, 'Shatter should break defenses and deal 10');
+  assert(mechMatch.players[0].score === 27, `Mega Chain should grant +4 (got ${mechMatch.players[0].score})`);
 
   // Momentum Aura adds +2 to Boost cards
   const auraMatch = OpDeck.Engine.createMatch({ seed: 7, location: 'classic' });

@@ -11,9 +11,13 @@
    * Apply a disruptor reduction to an opponent's score, honoring Shield charges.
    * Returns { nextScore, blockedByShield, rawLoss, actualLoss }.
    */
-  function applyDisruptReduction(targetScore, rawNextScore, shieldCount) {
-    const clampedRaw = clampScore(rawNextScore);
-    const rawLoss = Math.max(0, targetScore - clampedRaw);
+  function applyDisruptReduction(targetScore, rawNextScore, shieldCount, options = {}) {
+    const { exposed = false, bonusDmg = 0 } = options;
+    let adjustedNext = clampScore(rawNextScore) - bonusDmg;
+    let rawLoss = Math.max(0, targetScore - clampScore(adjustedNext));
+    if (exposed && rawLoss > 0) {
+      rawLoss = Math.ceil(rawLoss * 1.5);
+    }
     if (rawLoss > 0 && shieldCount > 0) {
       const halvedLoss = Math.floor(rawLoss / 2);
       return {
@@ -24,7 +28,7 @@
       };
     }
     return {
-      nextScore: clampedRaw,
+      nextScore: Math.max(0, targetScore - rawLoss),
       blockedByShield: false,
       rawLoss,
       actualLoss: rawLoss,
@@ -37,6 +41,22 @@
    */
   const CARDS = [
     // --- BOOST (Self) ---
+    {
+      id: 'spark_3',
+      name: 'Spark +3',
+      symbol: '+3',
+      cost: 0,
+      category: 'boost',
+      targetMode: 'self',
+      formula: 'Free +3 (0 AP)',
+      baseWeight: 6.5,
+      canPlay: () => ({ ok: true }),
+      preview: (actor) => ({
+        self: actor.score + 3,
+        opp: null,
+        detail: `${actor.score} + 3 (0 AP) = ${actor.score + 3}`,
+      }),
+    },
     {
       id: 'add_4',
       name: 'Quick +4',
@@ -222,6 +242,48 @@
         };
       },
     },
+    {
+      id: 'underdog',
+      name: 'Underdog',
+      symbol: '↑+13',
+      cost: 1,
+      category: 'boost',
+      targetMode: 'self',
+      formula: 'Trailing ? +13 : +6',
+      baseWeight: 6.5,
+      canPlay: () => ({ ok: true }),
+      preview: (actor, opp) => {
+        const trailing = actor.score < opp.score;
+        const bonus = trailing ? 13 : 6;
+        return {
+          self: actor.score + bonus,
+          opp: null,
+          detail: trailing
+            ? `Trailing → +13 = ${actor.score + 13}`
+            : `Not trailing → +6 = ${actor.score + 6}`,
+        };
+      },
+    },
+    {
+      id: 'empower',
+      name: 'Overclock',
+      symbol: '⚡+50%',
+      cost: 1,
+      category: 'boost',
+      targetMode: 'self',
+      formula: 'You +3 & next card +50%',
+      baseWeight: 6.0,
+      canPlay: (actor) =>
+        !actor.empowered
+          ? { ok: true }
+          : { ok: false, reason: 'Already overclocked', reasonKey: 'alreadyEmpowered' },
+      preview: (actor) => ({
+        self: actor.score + 3,
+        opp: null,
+        setEmpowered: true,
+        detail: `${actor.score} + 3 = ${actor.score + 3} & Overclock`,
+      }),
+    },
 
     // --- DISRUPT (Opponent) ---
     {
@@ -365,6 +427,100 @@
         };
       },
     },
+    {
+      id: 'expose',
+      name: 'Expose −4',
+      symbol: '−4 · ⌖',
+      cost: 1,
+      category: 'disrupt',
+      targetMode: 'opp',
+      formula: 'Foe −4 & +50% hit (2t)',
+      baseWeight: 6.5,
+      canPlay: (actor, opp) =>
+        opp.score > 0 || !opp.exposed
+          ? { ok: true }
+          : { ok: false, reason: 'Foe already exposed', reasonKey: 'alreadyExposed' },
+      preview: (actor, opp) => {
+        const res = applyDisruptReduction(opp.score, opp.score - 4, opp.shields);
+        return {
+          self: null,
+          opp: res.nextScore,
+          blockedByShield: res.blockedByShield,
+          applyExposed: 2,
+          detail: `${opp.score} − 4 = ${res.nextScore} & Exposed (2t)`,
+        };
+      },
+    },
+    {
+      id: 'poison_dart',
+      name: 'Decay −4',
+      symbol: '−4 · ☠',
+      cost: 1,
+      category: 'disrupt',
+      targetMode: 'opp',
+      formula: 'Foe −4 & −3/turn (2t)',
+      baseWeight: 6.5,
+      canPlay: () => ({ ok: true }),
+      preview: (actor, opp) => {
+        const res = applyDisruptReduction(opp.score, opp.score - 4, opp.shields);
+        return {
+          self: null,
+          opp: res.nextScore,
+          blockedByShield: res.blockedByShield,
+          applyDecay: 2,
+          detail: `${opp.score} − 4 = ${res.nextScore} & Decay −3/t (2t)`,
+        };
+      },
+    },
+    {
+      id: 'shatter',
+      name: 'Shatter',
+      symbol: '⊘ −6',
+      cost: 1,
+      category: 'disrupt',
+      targetMode: 'opp',
+      formula: 'Break Shield/Trap & −6',
+      baseWeight: 6.0,
+      canPlay: (actor, opp) =>
+        opp.score > 0 || opp.shields > 0 || opp.trap
+          ? { ok: true }
+          : { ok: false, reason: 'Foe is at 0', reasonKey: 'foeZero' },
+      preview: (actor, opp) => {
+        const hadDefense = opp.shields > 0 || Boolean(opp.trap);
+        const dmg = hadDefense ? 10 : 6;
+        const nextOpp = Math.max(0, opp.score - dmg);
+        return {
+          self: null,
+          opp: nextOpp,
+          shatterDefenses: true,
+          detail: hadDefense
+            ? `Shattered defense! ${opp.score} − 10 = ${nextOpp}`
+            : `${opp.score} − 6 = ${nextOpp}`,
+        };
+      },
+    },
+    {
+      id: 'finisher',
+      name: 'Finisher',
+      symbol: '≥50:−12',
+      cost: 1,
+      category: 'disrupt',
+      targetMode: 'opp',
+      formula: 'Foe ≥ 50 ? −12 : −6',
+      baseWeight: 6.0,
+      canPlay: (actor, opp) =>
+        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Foe is at 0', reasonKey: 'foeZero' },
+      preview: (actor, opp) => {
+        const dmg = opp.score >= 50 ? 12 : 6;
+        const res = applyDisruptReduction(opp.score, opp.score - dmg, opp.shields);
+        return {
+          self: null,
+          opp: res.nextScore,
+          blockedByShield: res.blockedByShield,
+          detail: `${opp.score} − ${dmg} = ${res.nextScore}`,
+        };
+      },
+    },
 
     // --- TACTIC (Board-wide, fixed behavior) ---
     {
@@ -457,6 +613,29 @@
         detail: `Both +8 → ${actor.score + 8} vs ${opp.score + 8}`,
       }),
     },
+    {
+      id: 'vampiric',
+      name: 'Siphon 7',
+      symbol: '+5 / −7',
+      cost: 2,
+      category: 'tactic',
+      targetMode: 'board',
+      formula: 'You +5, Foe −7',
+      baseWeight: 6.5,
+      canPlay: (actor, opp) =>
+        opp.score > 0 ? { ok: true } : { ok: false, reason: 'Foe is at 0', reasonKey: 'foeZero' },
+      preview: (actor, opp) => {
+        const res = applyDisruptReduction(opp.score, opp.score - 7, opp.shields);
+        return {
+          self: actor.score + 5,
+          opp: res.nextScore,
+          blockedByShield: res.blockedByShield,
+          detail: res.blockedByShield
+            ? `You +5 (${actor.score + 5}), Foe −3 shielded (${res.nextScore})`
+            : `You +5 (${actor.score + 5}), Foe −7 (${res.nextScore})`,
+        };
+      },
+    },
 
     // --- GUARD / UTILITY (Self) ---
     {
@@ -496,6 +675,46 @@
         detail: `${actor.score} + 4 = ${actor.score + 4} & draw 1 card`,
       }),
     },
+    {
+      id: 'energize',
+      name: 'Energize',
+      symbol: '+2 · +1⚡',
+      cost: 1,
+      category: 'guard',
+      targetMode: 'self',
+      formula: 'You +2 & +1 AP',
+      baseWeight: 6.5,
+      canPlay: () => ({ ok: true }),
+      preview: (actor) => ({
+        self: actor.score + 2,
+        opp: null,
+        grantAp: 1,
+        detail: `${actor.score} + 2 = ${actor.score + 2} & +1 AP`,
+      }),
+    },
+    {
+      id: 'cleanse',
+      name: 'Purify +5',
+      symbol: '✦ +5',
+      cost: 1,
+      category: 'guard',
+      targetMode: 'self',
+      formula: 'Clear debuffs & +5',
+      baseWeight: 5.5,
+      canPlay: () => ({ ok: true }),
+      preview: (actor) => {
+        const hadDebuff = actor.decay > 0 || actor.exposed > 0;
+        const gain = hadDebuff ? 8 : 5;
+        return {
+          self: actor.score + gain,
+          opp: null,
+          cleanseSelf: true,
+          detail: hadDebuff
+            ? `Purified! ${actor.score} + 8 = ${actor.score + 8}`
+            : `${actor.score} + 5 = ${actor.score + 5}`,
+        };
+      },
+    },
 
     // --- TRAP (Counter Secret) ---
     {
@@ -514,8 +733,28 @@
       preview: (actor) => ({
         self: actor.score + 1,
         opp: null,
-        setTrap: true,
+        setTrap: 'mirror',
         detail: `${actor.score} + 1 = ${actor.score + 1} & Mirror Trap set`,
+      }),
+    },
+    {
+      id: 'spike_trap',
+      name: 'Spike Trap',
+      symbol: '▲ −6',
+      cost: 1,
+      category: 'trap',
+      targetMode: 'self',
+      formula: 'If foe Boosts: Foe −6',
+      baseWeight: 6.0,
+      canPlay: (actor) =>
+        !actor.trap
+          ? { ok: true }
+          : { ok: false, reason: 'Trap already set', reasonKey: 'trapActive' },
+      preview: (actor) => ({
+        self: actor.score + 1,
+        opp: null,
+        setTrap: 'spike',
+        detail: `${actor.score} + 1 = ${actor.score + 1} & Spike Trap set`,
       }),
     },
 
@@ -552,6 +791,40 @@
         opp: null,
         setAura: { type: 'income', turns: 3 },
         detail: `${actor.score} + 2 = ${actor.score + 2} & +3/Turn Aura (3t)`,
+      }),
+    },
+    {
+      id: 'aura_thorns',
+      name: 'Thorns Aura',
+      symbol: '✹ −3',
+      cost: 1,
+      category: 'aura',
+      targetMode: 'self',
+      formula: '3 turns: Attacker −3',
+      baseWeight: 5.5,
+      canPlay: () => ({ ok: true }),
+      preview: (actor) => ({
+        self: actor.score + 2,
+        opp: null,
+        setAura: { type: 'thorns', turns: 3 },
+        detail: `${actor.score} + 2 = ${actor.score + 2} & Thorns −3 Aura (3t)`,
+      }),
+    },
+    {
+      id: 'aura_siphon',
+      name: 'Siphon Aura',
+      symbol: '◈ +2 ATK',
+      cost: 1,
+      category: 'aura',
+      targetMode: 'self',
+      formula: '3 turns: +2 on Attacks',
+      baseWeight: 5.5,
+      canPlay: () => ({ ok: true }),
+      preview: (actor) => ({
+        self: actor.score + 2,
+        opp: null,
+        setAura: { type: 'siphon', turns: 3 },
+        detail: `${actor.score} + 2 = ${actor.score + 2} & Siphon +2 Aura (3t)`,
       }),
     },
   ];
