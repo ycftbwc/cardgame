@@ -60,6 +60,9 @@
   let autoEndTimer = null;
   let privacyPending = false;
   let resultShown = false;
+  let handAnimKey = '';
+  let lastOppCount = -1;
+  let lastPlayAt = 0;
 
   const els = {
     langSelect: document.getElementById('lang-select'),
@@ -149,6 +152,115 @@
       clearTimeout(autoEndTimer);
       autoEndTimer = null;
     }
+  }
+
+  function restartCssAnimation(el, className) {
+    if (!el || reducedMotion()) return;
+    el.classList.remove(className);
+    void el.offsetWidth;
+    el.classList.add(className);
+  }
+
+  function animateScore(el, target) {
+    if (!el) return;
+    const current = el._displayValue;
+    if (current === undefined || reducedMotion() || current === target) {
+      if (el._scoreRaf) cancelAnimationFrame(el._scoreRaf);
+      el._scoreRaf = null;
+      el._displayValue = target;
+      el.textContent = String(target);
+      el.classList.remove('is-counting');
+      return;
+    }
+    if (el._scoreRaf) cancelAnimationFrame(el._scoreRaf);
+    const start = current;
+    const startTime = performance.now();
+    const duration = 430;
+    el.classList.remove('is-counting');
+    void el.offsetWidth;
+    el.classList.add('is-counting');
+    const step = (now) => {
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const value = Math.round(start + (target - start) * eased);
+      el._displayValue = value;
+      el.textContent = String(value);
+      if (t < 1) {
+        el._scoreRaf = requestAnimationFrame(step);
+      } else {
+        el._scoreRaf = null;
+        el._displayValue = target;
+        el.textContent = String(target);
+        el.classList.remove('is-counting');
+      }
+    };
+    el._scoreRaf = requestAnimationFrame(step);
+  }
+
+  function spawnScoreFloats(entry) {
+    if (!entry || reducedMotion()) return;
+    for (let i = 0; i < 2; i++) {
+      const delta = i === entry.actorIndex ? entry.deltaSelf : entry.deltaOpp;
+      if (!delta) continue;
+      const floater = document.createElement('span');
+      floater.className = 'score-float tabular' + (delta > 0 ? ' is-gain' : ' is-loss');
+      floater.setAttribute('aria-hidden', 'true');
+      floater.textContent = formatDelta(delta);
+      els.panels[i].appendChild(floater);
+      window.setTimeout(() => floater.remove(), 1250);
+    }
+  }
+
+  function setCardPointerGlow(el, clientX, clientY) {
+    const rect = el.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const px = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    const py = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
+    el.style.setProperty('--mx', `${Math.round(px * 100)}%`);
+    el.style.setProperty('--my', `${Math.round(py * 100)}%`);
+    el.style.setProperty('--ry', `${((px - 0.5) * 14).toFixed(2)}deg`);
+    el.style.setProperty('--rx', `${((0.5 - py) * 10).toFixed(2)}deg`);
+  }
+
+  function resetCardPointerGlow(el) {
+    el.style.setProperty('--mx', '50%');
+    el.style.setProperty('--my', '18%');
+    el.style.setProperty('--ry', '0deg');
+    el.style.setProperty('--rx', '0deg');
+  }
+
+  function flyPlayedCard(cardInst, fromRect) {
+    if (!cardInst || !fromRect || reducedMotion()) return;
+    const slotCard = els.playedSlot.querySelector('.play-card.is-table-card');
+    if (!slotCard) return;
+    const toRect = slotCard.getBoundingClientRect();
+    if (!toRect.width || !fromRect.width) return;
+
+    const clone = buildCardFace(cardInst, { isTableCard: true });
+    clone.classList.add('is-flight-card');
+    clone.setAttribute('aria-hidden', 'true');
+    clone.style.left = `${fromRect.left}px`;
+    clone.style.top = `${fromRect.top}px`;
+    clone.style.width = `${fromRect.width}px`;
+    clone.style.height = `${fromRect.height}px`;
+    clone.style.minHeight = `${fromRect.height}px`;
+    document.body.appendChild(clone);
+
+    const dx = toRect.left + toRect.width / 2 - (fromRect.left + fromRect.width / 2);
+    const dy = toRect.top + toRect.height / 2 - (fromRect.top + fromRect.height / 2);
+    const scaleX = Math.max(0.35, Math.min(2.1, toRect.width / fromRect.width));
+    const scaleY = Math.max(0.35, Math.min(2.1, toRect.height / fromRect.height));
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        clone.style.transition =
+          'transform 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 90ms ease 305ms';
+        clone.style.transform = `translate(${dx}px, ${dy}px) rotate(-2deg) scale(${scaleX}, ${scaleY})`;
+        clone.style.opacity = '0';
+      });
+    });
+
+    window.setTimeout(() => clone.remove(), 395);
   }
 
   function applyStaticTranslations() {
@@ -251,7 +363,7 @@
     for (let i = 0; i < 2; i++) {
       const p = state.players[i];
       els.names[i].textContent = playerDisplayName(i);
-      els.scores[i].textContent = String(p.score);
+      animateScore(els.scores[i], p.score);
       els.goals[i].textContent = `/ ${target}`;
 
       const pct = Math.min(100, Math.round((p.score / target) * 100));
@@ -311,10 +423,16 @@
 
     const oppIndex = state.config.mode === 'ai' ? 1 : 1 - active;
     const oppCount = state.players[oppIndex].hand.length;
+    const fanAnimating = oppCount !== lastOppCount;
+    lastOppCount = oppCount;
     els.oppHandFan.replaceChildren();
     for (let i = 0; i < oppCount; i++) {
       const back = document.createElement('div');
-      back.className = 'card-back';
+      back.className = 'card-back' + (fanAnimating && !reducedMotion() ? ' is-dealt' : '');
+      const offset = i - (oppCount - 1) / 2;
+      back.style.setProperty('--fan-rot', `${(offset * 3.4).toFixed(2)}deg`);
+      back.style.setProperty('--fan-lift', `${(Math.abs(offset) * 2.2).toFixed(1)}px`);
+      back.style.setProperty('--fan-delay', `${i * 45}ms`);
       els.oppHandFan.appendChild(back);
     }
 
@@ -329,6 +447,7 @@
     const el = document.createElement(isTableCard ? 'div' : 'button');
     if (!isTableCard) el.type = 'button';
     el.className = 'play-card' + (isTableCard ? ' is-table-card' : '');
+    el.dataset.category = card.category;
 
     const inner = document.createElement('div');
     inner.className = 'play-card-inner';
@@ -387,11 +506,15 @@
     const tr = t();
     const turnMaxAp =
       state.turn === 1 && state.activeIndex === 0 ? 1 : state.config.startingAp;
-    els.apPips.replaceChildren();
-    for (let i = 0; i < turnMaxAp; i++) {
+    while (els.apPips.children.length < turnMaxAp) {
       const pip = document.createElement('span');
-      pip.className = 'ap-pip' + (i < state.ap ? ' is-full' : '');
       els.apPips.appendChild(pip);
+    }
+    while (els.apPips.children.length > turnMaxAp) {
+      els.apPips.lastElementChild.remove();
+    }
+    for (let i = 0; i < turnMaxAp; i++) {
+      els.apPips.children[i].className = 'ap-pip' + (i < state.ap ? ' is-full' : '');
     }
     els.apText.textContent =
       state.turn === 1 && state.activeIndex === 0
@@ -403,7 +526,16 @@
     els.btnRedraw.textContent = tr.redrawBtn(state.redrawsLeft);
     els.btnEndTurn.disabled = !canAct;
 
-    els.playedSlot.replaceChildren();
+    const existingTableCard = els.playedSlot.querySelector(':scope > .play-card.is-table-card');
+    const keepTableCard =
+      !!lastPlayedCard &&
+      !!existingTableCard &&
+      existingTableCard.dataset.playedAt === String(lastPlayedCard.playedAt || 0) &&
+      existingTableCard.dataset.cardId === lastPlayedCard.card.id &&
+      existingTableCard.dataset.lang === lang;
+
+    if (!keepTableCard) els.playedSlot.replaceChildren();
+
     if (!lastPlayedCard) {
       const empty = document.createElement('div');
       empty.className = 'slot-empty';
@@ -411,9 +543,24 @@
       els.playedSlot.appendChild(empty);
       els.lastEquation.textContent = tr.hoverHint;
     } else {
-      els.playedSlot.appendChild(
-        buildCardFace(lastPlayedCard.card, { isTableCard: true })
-      );
+      if (!keepTableCard) {
+        const tableCard = buildCardFace(lastPlayedCard.card, { isTableCard: true });
+        tableCard.dataset.playedAt = String(lastPlayedCard.playedAt || 0);
+        tableCard.dataset.cardId = lastPlayedCard.card.id;
+        tableCard.dataset.lang = lang;
+        const fresh =
+          !lastPlayedCard.landCounted && Date.now() - (lastPlayedCard.playedAt || 0) < 900;
+        if (fresh && !reducedMotion()) {
+          tableCard.classList.add('is-land-in');
+          tableCard.style.setProperty('--land-delay', `${lastPlayedCard.landDelayMs || 0}ms`);
+          const ring = document.createElement('span');
+          ring.className = 'play-ring';
+          ring.setAttribute('aria-hidden', 'true');
+          els.playedSlot.appendChild(ring);
+        }
+        if (fresh) lastPlayedCard.landCounted = true;
+        els.playedSlot.appendChild(tableCard);
+      }
       els.lastEquation.textContent = `${playerDisplayName(lastPlayedCard.actorIndex)}: ${detailText(lastPlayedCard.detail)}`;
     }
   }
@@ -457,6 +604,10 @@
     els.handGrid.hidden = false;
     els.handGrid.replaceChildren();
 
+    const handSignature = `${active}:${state.turn}:${actor.hand.map((c) => c.uid).join(',')}`;
+    const shouldDeal = handSignature !== handAnimKey && !reducedMotion();
+    handAnimKey = handSignature;
+
     const interactive = !aiBusy && !actor.isAi && state.winnerIndex === null;
 
     actor.hand.forEach((card, idx) => {
@@ -470,13 +621,24 @@
       });
 
       cardEl.setAttribute('role', 'listitem');
+      cardEl.dataset.uid = card.uid;
+      cardEl.style.setProperty('--rest-rot', `${((idx - (actor.hand.length - 1) / 2) * 1.15).toFixed(2)}deg`);
+      cardEl.style.setProperty('--deal-delay', `${idx * 55}ms`);
+      if (shouldDeal) cardEl.classList.add('is-dealt');
       cardEl.disabled = !interactive || !effect.playable;
 
-      cardEl.addEventListener('mouseenter', () => {
+      cardEl.addEventListener('pointermove', (event) => {
+        if (event.pointerType === 'touch') return;
+        setCardPointerGlow(cardEl, event.clientX, event.clientY);
+      });
+      cardEl.addEventListener('pointerleave', () => resetCardPointerGlow(cardEl));
+      cardEl.addEventListener('mouseenter', (event) => {
         hoveredCardUid = card.uid;
+        setCardPointerGlow(cardEl, event.clientX, event.clientY);
         updateHoverPreviews();
       });
       cardEl.addEventListener('mouseleave', () => {
+        resetCardPointerGlow(cardEl);
         if (hoveredCardUid === card.uid) {
           hoveredCardUid = null;
           updateHoverPreviews();
@@ -484,16 +646,18 @@
       });
       cardEl.addEventListener('focus', () => {
         hoveredCardUid = card.uid;
+        resetCardPointerGlow(cardEl);
         updateHoverPreviews();
       });
       cardEl.addEventListener('blur', () => {
+        resetCardPointerGlow(cardEl);
         if (hoveredCardUid === card.uid) {
           hoveredCardUid = null;
           updateHoverPreviews();
         }
       });
 
-      cardEl.addEventListener('click', () => playCardDirect(card));
+      cardEl.addEventListener('click', () => playCardDirect(card, cardEl));
       els.handGrid.appendChild(cardEl);
     });
   }
@@ -512,9 +676,11 @@
       return;
     }
 
-    for (const item of state.history.slice(0, 24)) {
+    const historyEntries = state.history.slice(0, 24);
+    for (let entryIndex = 0; entryIndex < historyEntries.length; entryIndex++) {
+      const item = historyEntries[entryIndex];
       const li = document.createElement('li');
-      li.className = 'history-item';
+      li.className = 'history-item' + (entryIndex === 0 && Date.now() - lastPlayAt < 950 ? ' is-new' : '');
 
       const def = Cards.CARD_BY_ID[item.cardId];
       const name = def ? cardText(def).name : item.cardName;
@@ -568,20 +734,22 @@
     goalLine.setAttribute('stroke-opacity', '0.6');
     svg.appendChild(goalLine);
 
-    const drawSeries = (key, color) => {
-      const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
-      poly.setAttribute('fill', 'none');
-      poly.setAttribute('stroke', color);
-      poly.setAttribute('stroke-width', '2.5');
-      poly.setAttribute('stroke-linecap', 'round');
-      poly.setAttribute('stroke-linejoin', 'round');
-      const coords = pts.map((p) => `${xOf(p.turn).toFixed(1)},${yOf(p[key]).toFixed(1)}`).join(' ');
-      poly.setAttribute('points', coords);
-      svg.appendChild(poly);
+    const drawSeries = (key, color, delayClass) => {
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', color);
+      path.setAttribute('stroke-width', '2.5');
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+      path.setAttribute('pathLength', '1');
+      path.setAttribute('class', 'chart-line' + (delayClass ? ' chart-line-delay' : ''));
+      const coords = pts.map((p) => `${xOf(p.turn).toFixed(1)},${yOf(p[key]).toFixed(1)}`);
+      path.setAttribute('d', coords.map((coord, idx) => `${idx === 0 ? 'M' : 'L'}${coord}`).join(' '));
+      svg.appendChild(path);
     };
 
-    drawSeries('p1', '#48d18f');
-    drawSeries('p2', '#6ea8fe');
+    drawSeries('p1', '#48d18f', false);
+    drawSeries('p2', '#6ea8fe', true);
   }
 
   function showVictoryModal() {
@@ -629,7 +797,11 @@
   function render() {
     const tr = t();
     applyStaticTranslations();
-    els.turnPill.textContent = tr.turnLabel(state.turn, state.suddenDeath);
+    const turnText = tr.turnLabel(state.turn, state.suddenDeath);
+    if (els.turnPill.textContent !== turnText) {
+      els.turnPill.textContent = turnText;
+      restartCssAnimation(els.turnPill, 'is-turn-changed');
+    }
     renderPanels();
     renderCenterTable();
     renderHand();
@@ -661,10 +833,14 @@
     }
   }
 
-  function playCardDirect(card) {
+  function playCardDirect(card, sourceEl) {
     if (aiBusy || privacyPending || state.winnerIndex !== null || autoEndTimer !== null) return;
     const active = state.activeIndex;
     const def = Cards.CARD_BY_ID[card.id];
+    const source =
+      sourceEl || document.querySelector(`#hand-grid .play-card[data-uid="${card.uid}"]`);
+    const fromRect = source ? source.getBoundingClientRect() : null;
+    const flightDelay = fromRect && !reducedMotion() ? 340 : 0;
     const res = Engine.playCard(state, active, card.uid, def.targetMode);
     if (!res.ok) {
       announce(res.reason);
@@ -675,9 +851,15 @@
       card,
       actorIndex: active,
       detail: res.entry.detail,
+      playedAt: Date.now(),
+      landDelayMs: flightDelay,
+      landCounted: false,
     };
+    lastPlayAt = lastPlayedCard.playedAt;
     announce(`${playerDisplayName(active)}: ${detailText(res.entry.detail)}`);
     render();
+    spawnScoreFloats(res.entry);
+    if (flightDelay) flyPlayedCard(card, fromRect);
     maybeAutoEndTurn();
   }
 
@@ -709,16 +891,27 @@
       const action = AI.chooseNextAction(state, 1);
       if (action) {
         const playedInst = state.players[1].hand.find((c) => c.uid === action.cardUid);
+        const backEl = els.oppHandFan.querySelector('.card-back') || document.querySelector('.deck-top');
+        const fromRect = backEl ? backEl.getBoundingClientRect() : null;
+        const flightDelay = fromRect && !reducedMotion() ? 340 : 0;
         const res = Engine.playCard(state, 1, action.cardUid, action.target);
         if (res.ok && playedInst) {
           lastPlayedCard = {
             card: playedInst,
             actorIndex: 1,
             detail: res.entry.detail,
+            playedAt: Date.now(),
+            landDelayMs: flightDelay,
+            landCounted: false,
           };
+          lastPlayAt = lastPlayedCard.playedAt;
           announce(`${playerDisplayName(1)}: ${detailText(res.entry.detail)}`);
         }
         render();
+        if (res.ok && playedInst) {
+          spawnScoreFloats(res.entry);
+          if (flightDelay) flyPlayedCard(playedInst, fromRect);
+        }
         if (state.winnerIndex === null && state.ap > 0) {
           setTimeout(step, stepDelay);
           return;

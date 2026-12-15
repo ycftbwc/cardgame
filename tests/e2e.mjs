@@ -52,6 +52,17 @@ try {
   const intentVisible = await page.locator('#p1-intent').isVisible();
   if (!intentVisible) throw new Error('Expected Axiom intent badge to be visible');
 
+  const lightingVisible = await page.locator('.felt-lighting').isVisible();
+  if (!lightingVisible) throw new Error('Expected photoreal felt lighting overlay to be visible');
+
+  const reducedMotion = await page.evaluate(
+    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+  if (!reducedMotion) {
+    const dealtCount = await page.locator('#hand-grid .play-card.is-dealt').count();
+    if (dealtCount < 1) throw new Error('Expected hand cards to use the deal-in animation');
+  }
+
   await page.click('#btn-redraw');
   const redrawText = await page.textContent('#btn-redraw');
   if (!redrawText?.includes('0')) throw new Error(`Expected Redraw (0), got ${redrawText}`);
