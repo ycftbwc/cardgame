@@ -639,6 +639,129 @@
 
     // --- GUARD / UTILITY (Self) ---
     {
+      id: 'mana_crystal',
+      name: 'Mana Surge',
+      symbol: '+1 MAX⚡',
+      cost: 1,
+      category: 'guard',
+      targetMode: 'self',
+      formula: 'You +2 & +1 Max EP (max 3)',
+      baseWeight: 4.5,
+      canPlay: (actor) =>
+        actor.maxAp < 3
+          ? { ok: true }
+          : { ok: false, reason: 'Max EP limit (3)', reasonKey: 'maxApLimit' },
+      preview: (actor) => ({
+        self: actor.score + 2,
+        opp: null,
+        grantMaxAp: 1,
+        detail: `${actor.score} + 2 = ${actor.score + 2} & +1 Max EP`,
+      }),
+    },
+    {
+      id: 'expand_hand',
+      name: 'Expand Hand',
+      symbol: '+2 · +1🃏',
+      cost: 1,
+      category: 'guard',
+      targetMode: 'self',
+      formula: 'You +2, +1 Hand Size & draw 1',
+      baseWeight: 5.5,
+      canPlay: (actor) =>
+        actor.handTargetSize < 7
+          ? { ok: true }
+          : { ok: false, reason: 'Hand size max (7)', reasonKey: 'maxHandLimit' },
+      preview: (actor) => ({
+        self: actor.score + 2,
+        opp: null,
+        grantHandSize: 1,
+        drawExtra: 1,
+        detail: `${actor.score} + 2 = ${actor.score + 2} & +1 Hand Size`,
+      }),
+    },
+    {
+      id: 'sap_ep',
+      name: 'Sap Energy',
+      symbol: '−4 · −1⚡',
+      cost: 1,
+      category: 'disrupt',
+      targetMode: 'opp',
+      formula: 'Foe −4 & −1 EP next turn',
+      baseWeight: 3.5,
+      canPlay: (actor, opp) =>
+        opp.score > 0 || opp.nextTurnApMod >= 0
+          ? { ok: true }
+          : { ok: false, reason: 'Foe already sapped', reasonKey: 'alreadySapped' },
+      preview: (actor, opp) => {
+        const res = applyDisruptReduction(opp.score, opp.score - 4, opp.shields);
+        return {
+          self: null,
+          opp: res.nextScore,
+          blockedByShield: res.blockedByShield,
+          sapOppAp: 1,
+          detail: `${opp.score} − 4 = ${res.nextScore} & Foe −1 EP next`,
+        };
+      },
+    },
+    {
+      id: 'discard_foe',
+      name: 'Mind Strip',
+      symbol: '−3 · −1🃏',
+      cost: 1,
+      category: 'disrupt',
+      targetMode: 'opp',
+      formula: 'Foe −3 & discards 1 card',
+      baseWeight: 3.5,
+      canPlay: (actor, opp) =>
+        opp.hand.length > 1 || opp.score > 0
+          ? { ok: true }
+          : { ok: false, reason: 'Foe hand too small', reasonKey: 'foeZero' },
+      preview: (actor, opp) => {
+        const res = applyDisruptReduction(opp.score, opp.score - 3, opp.shields);
+        return {
+          self: null,
+          opp: res.nextScore,
+          blockedByShield: res.blockedByShield,
+          discardOpp: 1,
+          detail: `${opp.score} − 3 = ${res.nextScore} & Foe discards 1`,
+        };
+      },
+    },
+    {
+      id: 'raise_stakes',
+      name: 'Raise Stakes',
+      symbol: 'GOAL +10',
+      cost: 1,
+      category: 'tactic',
+      targetMode: 'board',
+      formula: 'Goal +8 & You +5',
+      baseWeight: 2.0,
+      canPlay: () => ({ ok: true }),
+      preview: (actor) => ({
+        self: actor.score + 5,
+        opp: null,
+        targetDelta: 8,
+        detail: `Goal +8 & You +5 (${actor.score + 5})`,
+      }),
+    },
+    {
+      id: 'shorten_race',
+      name: 'Shorten Race',
+      symbol: 'GOAL −8',
+      cost: 1,
+      category: 'tactic',
+      targetMode: 'board',
+      formula: 'Goal −8 & You +3',
+      baseWeight: 2.0,
+      canPlay: () => ({ ok: true }),
+      preview: (actor) => ({
+        self: actor.score + 3,
+        opp: null,
+        targetDelta: -8,
+        detail: `Goal −8 & You +3 (${actor.score + 3})`,
+      }),
+    },
+    {
       id: 'barrier',
       name: 'Shield +3',
       symbol: '½ HIT',

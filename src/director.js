@@ -36,10 +36,10 @@
     const progress = maxScore / Math.max(1, targetScore);
     const diff = actor.score - opp.score;
     const normDiff = diff / Math.max(1, targetScore);
-    const trailingHard = normDiff <= -0.18;
-    const trailingMild = normDiff <= -0.08 && !trailingHard;
-    const leadingHard = normDiff >= 0.20;
-    const leadingMild = normDiff >= 0.09 && !leadingHard;
+    const trailingHard = normDiff <= -0.14;
+    const trailingMild = normDiff <= -0.07 && !trailingHard;
+    const leadingHard = normDiff >= 0.16;
+    const leadingMild = normDiff >= 0.08 && !leadingHard;
     const earlyGame = turnCount <= 5 && progress < 0.45;
     const lateGame = progress >= 0.68 || turnCount >= 12;
     const stalled = stagnantTurns >= 3 || turnCount >= 14;
@@ -88,6 +88,21 @@
       if (card.id === 'underdog' && actor.score >= opp.score) {
         w *= 0.55;
       }
+      if (card.id === 'mana_crystal' && actor.maxAp >= 3) {
+        w *= 0.02;
+      }
+      if ((card.id === 'sap_ep' || card.id === 'discard_foe') && diff > 10) {
+        w *= 0.25;
+      }
+      if (card.id === 'expand_hand' && actor.handTargetSize >= 7) {
+        w *= 0.02;
+      }
+      if (card.id === 'raise_stakes' && actor.score >= targetScore * 0.85 && diff > 0) {
+        w *= 0.15;
+      }
+      if (card.id === 'shorten_race' && (diff < -10 || diff > 15)) {
+        w *= 0.15;
+      }
       if ((card.id === 'aura_boost' || card.id === 'aura_income' || card.id === 'aura_thorns' || card.id === 'aura_siphon') && actor.aura) {
         w *= 0.15;
       }
@@ -100,8 +115,8 @@
 
       // 3. Early-game blowout guard
       if (earlyGame) {
-        if (card.id === 'mul_2' || card.id === 'mul_1_5') w *= 0.08;
-        if (card.id === 'div_2') w *= 0.25;
+        if (card.id === 'mul_2' || card.id === 'mul_1_5' || card.id === 'shorten_race' || card.id === 'raise_stakes') w *= 0.08;
+        if (card.id === 'div_2' || card.id === 'mana_crystal' || card.id === 'expand_hand') w *= 0.25;
         if (card.id === 'add_4' || card.id === 'add_7' || card.id === 'cycle_4' || card.id === 'sub_5' || card.id === 'even_bonus') {
           w *= 1.40;
         }
@@ -115,32 +130,32 @@
       // 4. Symmetric rubber-band tension regulation
       if (trailingHard) {
         if (card.id === 'gap_transfer' || card.id === 'arith_mean') {
-          w *= 2.8;
-        } else if (card.id === 'mul_2' || card.id === 'mul_1_5' || card.id === 'div_2' || card.id === 'steal_6') {
-          w *= 2.0;
+          w *= 5.5;
+        } else if (card.id === 'mul_2' || card.id === 'mul_1_5' || card.id === 'div_2' || card.id === 'steal_6' || card.id === 'underdog') {
+          w *= 3.0;
         } else if (card.category === 'boost' || card.category === 'disrupt') {
-          w *= 1.35;
+          w *= 1.6;
         }
         if (card.id === 'barrier') w *= 0.65;
       } else if (trailingMild) {
-        if (card.id === 'gap_transfer' || card.id === 'arith_mean' || card.id === 'mul_1_5' || card.id === 'steal_6') {
-          w *= 1.55;
+        if (card.id === 'gap_transfer' || card.id === 'arith_mean' || card.id === 'mul_1_5' || card.id === 'steal_6' || card.id === 'underdog') {
+          w *= 2.1;
         }
       } else if (leadingHard) {
-        if (card.id === 'mul_2' || card.id === 'mul_1_5') {
-          w *= 0.25;
+        if (card.id === 'mul_2' || card.id === 'mul_1_5' || card.id === 'sap_ep' || card.id === 'discard_foe' || card.id === 'shorten_race' || card.id === 'mana_crystal' || card.id === 'expand_hand') {
+          w *= 0.1;
         }
         if (card.id === 'gap_transfer' || card.id === 'arith_mean') {
-          w *= 0.15;
+          w *= 0.1;
         }
-        if (card.category === 'disrupt' && opp.score < targetScore * 0.4) {
-          w *= 0.55;
+        if (card.category === 'disrupt' && opp.score < targetScore * 0.72) {
+          w *= 0.25;
         }
         if (card.category === 'guard' || card.id === 'add_4' || card.id === 'both_plus_8') {
-          w *= 1.40;
+          w *= 1.85;
         }
       } else if (leadingMild) {
-        if (card.id === 'mul_2') w *= 0.55;
+        if (card.id === 'mul_2' || card.id === 'sap_ep' || card.id === 'discard_foe') w *= 0.45;
         if (card.id === 'gap_transfer') w *= 0.30;
       }
 

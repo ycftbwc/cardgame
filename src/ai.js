@@ -11,11 +11,14 @@
       empowered: p.empowered,
       exposed: p.exposed,
       decay: p.decay,
+      maxAp: p.maxAp || 2,
+      nextTurnApMod: p.nextTurnApMod || 0,
+      handTargetSize: p.handTargetSize || 5,
       hand: p.hand.slice(),
     };
   }
 
-  function simulatePlay(actor, opp, cardInst, target) {
+  function simulatePlay(actor, opp, cardInst, target, targetScore = 100) {
     const { CARD_BY_ID } = OpDeck.Cards;
     const def = CARD_BY_ID[cardInst.id];
     const check = def.canPlay(actor, opp, target);
@@ -78,6 +81,12 @@
         (preview.applyExposed ? 4.5 : 0) +
         (preview.applyDecay ? 5.0 : 0) +
         (preview.grantAp ? 4.0 : 0) +
+        (preview.grantMaxAp ? 5.5 : 0) +
+        (preview.grantHandSize ? 4.5 : 0) +
+        (preview.sapOppAp ? 4.5 : 0) +
+        (preview.discardOpp ? 4.0 : 0) +
+        (preview.targetDelta && preview.targetDelta > 0 && opp.score >= targetScore * 0.72 && opp.score > actor.score ? 6.0 : 0) +
+        (preview.targetDelta && preview.targetDelta < 0 && actor.score >= targetScore * 0.72 && actor.score > opp.score ? 5.0 : 0) +
         (preview.shatterDefenses && (opp.shields > 0 || opp.trap) ? 4.0 : 0),
     };
   }
@@ -164,7 +173,7 @@
       const targets1 = resolveTargetsForCard(def1);
 
       for (const t1 of targets1) {
-        const sim1 = simulatePlay(actor, opp, card1, t1);
+        const sim1 = simulatePlay(actor, opp, card1, t1, targetScore);
         if (!sim1) continue;
 
         const val1Only = evaluateBoard(
@@ -191,7 +200,7 @@
             const def2 = CARD_BY_ID[card2.id];
             const targets2 = resolveTargetsForCard(def2);
             for (const t2 of targets2) {
-              const sim2 = simulatePlay(sim1.actor, sim1.opp, card2, t2);
+              const sim2 = simulatePlay(sim1.actor, sim1.opp, card2, t2, targetScore);
               if (!sim2) continue;
               const val2 = evaluateBoard(
                 sim2.actor,

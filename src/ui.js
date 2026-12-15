@@ -135,6 +135,7 @@
     apPips: document.getElementById('ap-pips'),
     apText: document.getElementById('ap-text'),
     btnRedraw: document.getElementById('btn-redraw'),
+    btnSnap: document.getElementById('btn-snap'),
     btnEndTurn: document.getElementById('btn-end-turn'),
 
     privacyGate: document.getElementById('privacy-gate'),
@@ -270,22 +271,17 @@
   function animateScore(el, target) {
     if (!el) return;
     const current = el._displayValue;
-    if (current === undefined || reducedMotion() || current === target) {
+    if (current === undefined || reducedMotion() || current === target || Math.abs(target - current) < 4) {
       if (el._scoreRaf) cancelAnimationFrame(el._scoreRaf);
       el._scoreRaf = null;
       el._displayValue = target;
-      el.textContent = String(target);
-      el.classList.remove('is-counting');
+      if (el.textContent !== String(target)) el.textContent = String(target);
       return;
     }
     if (el._scoreRaf) cancelAnimationFrame(el._scoreRaf);
     const start = current;
     const startTime = performance.now();
-    const duration = 430;
-    el.classList.remove('is-counting');
-    requestAnimationFrame(() => {
-      if (el && el._scoreRaf) el.classList.add('is-counting');
-    });
+    const duration = 260;
     const step = (now) => {
       const t = Math.min(1, (now - startTime) / duration);
       const eased = 1 - Math.pow(1 - t, 3);
@@ -298,7 +294,6 @@
         el._scoreRaf = null;
         el._displayValue = target;
         el.textContent = String(target);
-        el.classList.remove('is-counting');
       }
     };
     el._scoreRaf = requestAnimationFrame(step);
@@ -316,70 +311,13 @@
       const stacked = els.panels[i].querySelectorAll('.score-float').length;
       floater.style.top = `${34 + stacked * 20}px`;
       els.panels[i].appendChild(floater);
-      window.setTimeout(() => floater.remove(), 1250);
+      window.setTimeout(() => floater.remove(), 1180);
       if (Math.abs(delta) >= 12) {
         const scoreEl = els.scores[i];
         scoreEl.classList.add('is-shaken');
         window.setTimeout(() => scoreEl.classList.remove('is-shaken'), 360);
       }
     }
-  }
-
-  function setCardPointerGlow(el, clientX, clientY) {
-    if (el._tiltRaf) cancelAnimationFrame(el._tiltRaf);
-    el._tiltRaf = requestAnimationFrame(() => {
-      el._tiltRaf = null;
-      const rect = el._cachedRect || (el._cachedRect = el.getBoundingClientRect());
-      if (!rect.width || !rect.height) return;
-      const px = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
-      const py = Math.min(1, Math.max(0, (clientY - rect.top) / rect.height));
-      el.style.setProperty('--ry', `${((px - 0.5) * 14).toFixed(2)}deg`);
-      el.style.setProperty('--rx', `${((0.5 - py) * 10).toFixed(2)}deg`);
-    });
-  }
-
-  function resetCardPointerGlow(el) {
-    if (el._tiltRaf) {
-      cancelAnimationFrame(el._tiltRaf);
-      el._tiltRaf = null;
-    }
-    el._cachedRect = null;
-    el.style.setProperty('--ry', '0deg');
-    el.style.setProperty('--rx', '0deg');
-  }
-
-  function flyPlayedCard(cardInst, fromRect) {
-    if (!cardInst || !fromRect || reducedMotion()) return;
-    const slotCard = els.playedSlot.querySelector('.play-card.is-table-card');
-    if (!slotCard) return;
-    const toRect = slotCard.getBoundingClientRect();
-    if (!toRect.width || !fromRect.width) return;
-
-    const clone = buildCardFace(cardInst, { isTableCard: true });
-    clone.classList.add('is-flight-card');
-    clone.setAttribute('aria-hidden', 'true');
-    clone.style.left = `${fromRect.left}px`;
-    clone.style.top = `${fromRect.top}px`;
-    clone.style.width = `${fromRect.width}px`;
-    clone.style.height = `${fromRect.height}px`;
-    clone.style.minHeight = `${fromRect.height}px`;
-    document.body.appendChild(clone);
-
-    const dx = toRect.left + toRect.width / 2 - (fromRect.left + fromRect.width / 2);
-    const dy = toRect.top + toRect.height / 2 - (fromRect.top + fromRect.height / 2);
-    const scaleX = Math.max(0.35, Math.min(2.1, toRect.width / fromRect.width));
-    const scaleY = Math.max(0.35, Math.min(2.1, toRect.height / fromRect.height));
-
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        clone.style.transition =
-          'transform 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 90ms ease 305ms';
-        clone.style.transform = `translate(${dx}px, ${dy}px) rotate(-2deg) scale(${scaleX}, ${scaleY})`;
-        clone.style.opacity = '0';
-      });
-    });
-
-    window.setTimeout(() => clone.remove(), 395);
   }
 
   function applyStaticTranslations() {
@@ -680,20 +618,16 @@
 
   function renderCenterTable() {
     const tr = t();
-    const turnMaxAp =
-      state.turn === 1 && state.activeIndex === 0
-        ? 1
-        : state.location === 'surge_felt' && state.turn % 3 === 0
-        ? state.config.startingAp + 1
-        : state.config.startingAp;
-    while (els.apPips.children.length < turnMaxAp) {
+    const turnMaxAp = state.turnMaxAp || (state.turn === 1 && state.activeIndex === 0 ? 1 : state.config.startingAp);
+    const pipTotal = Math.max(turnMaxAp, state.ap);
+    while (els.apPips.children.length < pipTotal) {
       const pip = document.createElement('span');
       els.apPips.appendChild(pip);
     }
-    while (els.apPips.children.length > turnMaxAp) {
+    while (els.apPips.children.length > pipTotal) {
       els.apPips.lastElementChild.remove();
     }
-    for (let i = 0; i < turnMaxAp; i++) {
+    for (let i = 0; i < pipTotal; i++) {
       els.apPips.children[i].className = 'ap-pip' + (i < state.ap ? ' is-full' : '');
     }
     setText(
@@ -706,6 +640,11 @@
     const canAct = !aiBusy && !privacyPending && state.winnerIndex === null && autoEndTimer === null;
     els.btnRedraw.disabled = !canAct || state.redrawsLeft <= 0;
     setText(els.btnRedraw, tr.redrawBtn(state.redrawsLeft));
+    const activePlayer = state.players[state.activeIndex];
+    if (els.btnSnap) {
+      els.btnSnap.disabled = !canAct || !activePlayer || activePlayer.snapped;
+      setText(els.btnSnap, activePlayer && activePlayer.snapped ? tr.snapUsedBtn : tr.snapBtn);
+    }
     els.btnEndTurn.disabled = !canAct;
 
     const existingTableCard = els.playedSlot.querySelector(':scope > .play-card.is-table-card');
@@ -806,7 +745,7 @@
 
     const signature = [
       displayedIndex, active, state.turn, state.ap, state.winnerIndex,
-      state.location, state.bountyClaimed ? 1 : 0, state.cardsPlayedThisTurn,
+      state.location, state.config.targetScore, state.bountyClaimed ? 1 : 0, state.cardsPlayedThisTurn,
       aiBusy ? 1 : 0, lang, actor.isAi ? 1 : 0,
       actor.score, actor.shields, actor.trap || '', auraKey(actor),
       actor.empowered ? 1 : 0, actor.exposed, actor.decay,
@@ -823,61 +762,72 @@
     const shouldDeal = dealKey !== lastDealKey && !reducedMotion();
     lastDealKey = dealKey;
 
-    els.handGrid.replaceChildren();
     const interactive = !aiBusy && isViewingActive && !actor.isAi && state.winnerIndex === null;
+    const existingByUid = new Map();
+    for (const child of Array.from(els.handGrid.children)) {
+      if (child.dataset.uid) existingByUid.set(child.dataset.uid, child);
+    }
 
+    const nextNodes = [];
     actor.hand.forEach((card, idx) => {
       const ct = cardText(card);
       const effect = isViewingActive
         ? describeCardEffect(card, active)
         : { playable: false, text: ct.formula, blocked: false };
-      const cardEl = buildCardFace(card, {
-        isTableCard: false,
-        hotkey: idx + 1,
-        footerText: effect.blocked ? effect.text : ct.formula,
-        blocked: effect.blocked,
-      });
+      let cardEl = existingByUid.get(card.uid);
 
-      cardEl.setAttribute('role', 'listitem');
-      cardEl.dataset.uid = card.uid;
+      if (cardEl && cardEl.dataset.lang === lang) {
+        const ruleEl = cardEl.querySelector('.card-rule');
+        const keyEl = cardEl.querySelector('.card-hotkey');
+        const nextRule = effect.blocked ? effect.text : ct.formula;
+        if (ruleEl) {
+          setText(ruleEl, nextRule);
+          ruleEl.className = 'card-rule tabular' + (effect.blocked ? ' is-blocked' : '');
+        }
+        if (keyEl) setText(keyEl, `[${idx + 1}]`);
+      } else {
+        cardEl = buildCardFace(card, {
+          isTableCard: false,
+          hotkey: idx + 1,
+          footerText: effect.blocked ? effect.text : ct.formula,
+          blocked: effect.blocked,
+        });
+        cardEl.setAttribute('role', 'listitem');
+        cardEl.dataset.uid = card.uid;
+        cardEl.dataset.lang = lang;
+        cardEl._cardRef = card;
+
+        cardEl.addEventListener('mouseenter', () => {
+          hoveredCardUid = cardEl._cardRef.uid;
+          updateHoverPreviews();
+        });
+        cardEl.addEventListener('mouseleave', () => {
+          if (hoveredCardUid === cardEl._cardRef.uid) {
+            hoveredCardUid = null;
+            updateHoverPreviews();
+          }
+        });
+        cardEl.addEventListener('focus', () => {
+          hoveredCardUid = cardEl._cardRef.uid;
+          updateHoverPreviews();
+        });
+        cardEl.addEventListener('blur', () => {
+          if (hoveredCardUid === cardEl._cardRef.uid) {
+            hoveredCardUid = null;
+            updateHoverPreviews();
+          }
+        });
+        cardEl.addEventListener('click', () => playCardDirect(cardEl._cardRef));
+        if (shouldDeal) cardEl.classList.add('is-dealt');
+      }
+
       cardEl.style.setProperty('--rest-rot', `${((idx - (actor.hand.length - 1) / 2) * 1.15).toFixed(2)}deg`);
-      cardEl.style.setProperty('--deal-delay', `${idx * 55}ms`);
-      if (shouldDeal) cardEl.classList.add('is-dealt');
+      cardEl.style.setProperty('--deal-delay', `${idx * 40}ms`);
       cardEl.disabled = !interactive || !effect.playable;
-
-      cardEl.addEventListener('pointermove', (event) => {
-        if (event.pointerType === 'touch') return;
-        setCardPointerGlow(cardEl, event.clientX, event.clientY);
-      });
-      cardEl.addEventListener('pointerleave', () => resetCardPointerGlow(cardEl));
-      cardEl.addEventListener('mouseenter', (event) => {
-        hoveredCardUid = card.uid;
-        setCardPointerGlow(cardEl, event.clientX, event.clientY);
-        updateHoverPreviews();
-      });
-      cardEl.addEventListener('mouseleave', () => {
-        resetCardPointerGlow(cardEl);
-        if (hoveredCardUid === card.uid) {
-          hoveredCardUid = null;
-          updateHoverPreviews();
-        }
-      });
-      cardEl.addEventListener('focus', () => {
-        hoveredCardUid = card.uid;
-        resetCardPointerGlow(cardEl);
-        updateHoverPreviews();
-      });
-      cardEl.addEventListener('blur', () => {
-        resetCardPointerGlow(cardEl);
-        if (hoveredCardUid === card.uid) {
-          hoveredCardUid = null;
-          updateHoverPreviews();
-        }
-      });
-
-      cardEl.addEventListener('click', () => playCardDirect(card, cardEl));
-      els.handGrid.appendChild(cardEl);
+      nextNodes.push(cardEl);
     });
+
+    els.handGrid.replaceChildren(...nextNodes);
   }
 
   function renderHistory() {
@@ -1080,14 +1030,10 @@
     }
   }
 
-  function playCardDirect(card, sourceEl) {
+  function playCardDirect(card) {
     if (aiBusy || privacyPending || state.winnerIndex !== null || autoEndTimer !== null) return;
     const active = state.activeIndex;
     const def = Cards.CARD_BY_ID[card.id];
-    const source =
-      sourceEl || document.querySelector(`#hand-grid .play-card[data-uid="${card.uid}"]`);
-    const fromRect = source ? source.getBoundingClientRect() : null;
-    const flightDelay = fromRect && !reducedMotion() ? 340 : 0;
     const res = Engine.playCard(state, active, card.uid, def.targetMode);
     if (!res.ok) {
       announce(res.reason);
@@ -1099,7 +1045,7 @@
       actorIndex: active,
       detail: res.entry.detail,
       playedAt: Date.now(),
-      landDelayMs: flightDelay,
+      landDelayMs: 0,
       landCounted: false,
     };
     lastPlayAt = lastPlayedCard.playedAt;
@@ -1107,8 +1053,20 @@
     render();
     spawnScoreFloats(res.entry);
     flashTable(res.entry.category);
-    if (flightDelay) flyPlayedCard(card, fromRect);
     maybeAutoEndTurn();
+  }
+
+  function handleSnap() {
+    if (aiBusy || privacyPending || state.winnerIndex !== null || autoEndTimer !== null) return;
+    const res = Engine.snapMatch(state, state.activeIndex);
+    if (!res.ok) {
+      announce(res.reason);
+      return;
+    }
+    const tr = t();
+    announce(tr.snapLog(res.targetScore));
+    render();
+    flashTable('tactic');
   }
 
   function handleRedraw() {
@@ -1140,9 +1098,6 @@
       const action = AI.chooseNextAction(state, 1);
       if (action) {
         const playedInst = state.players[1].hand.find((c) => c.uid === action.cardUid);
-        const backEl = els.oppHandFan.querySelector('.card-back') || document.querySelector('.deck-top');
-        const fromRect = backEl ? backEl.getBoundingClientRect() : null;
-        const flightDelay = fromRect && !reducedMotion() ? 340 : 0;
         const res = Engine.playCard(state, 1, action.cardUid, action.target);
         if (res.ok && playedInst) {
           lastPlayedCard = {
@@ -1150,7 +1105,7 @@
             actorIndex: 1,
             detail: res.entry.detail,
             playedAt: Date.now(),
-            landDelayMs: flightDelay,
+            landDelayMs: 0,
             landCounted: false,
           };
           lastPlayAt = lastPlayedCard.playedAt;
@@ -1160,7 +1115,6 @@
         if (res.ok && playedInst) {
           spawnScoreFloats(res.entry);
           flashTable(res.entry.category);
-          if (flightDelay) flyPlayedCard(playedInst, fromRect);
         }
         if (state.winnerIndex === null && state.ap > 0) {
           setTimeout(step, stepDelay);
@@ -1223,6 +1177,7 @@
   });
 
   els.btnRedraw.addEventListener('click', handleRedraw);
+  if (els.btnSnap) els.btnSnap.addEventListener('click', handleSnap);
   els.btnEndTurn.addEventListener('click', handleEndTurn);
 
   if (els.tableFelt && els.feltSpotlight) {
@@ -1260,7 +1215,7 @@
     if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
     if (aiBusy || privacyPending || state.winnerIndex !== null || autoEndTimer !== null) return;
 
-    if (e.key >= '1' && e.key <= '6') {
+    if (e.key >= '1' && e.key <= '7') {
       const idx = Number(e.key) - 1;
       const actor = state.players[state.activeIndex];
       const card = actor.hand[idx];

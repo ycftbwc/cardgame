@@ -771,7 +771,8 @@ button:disabled {
 .score-row {
   display: flex;
   align-items: baseline;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-height: 32px;
   gap: 8px;
 }
 
@@ -780,17 +781,10 @@ button:disabled {
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1;
+  min-width: 2.6ch;
   text-shadow: 0 1px 0 rgba(255, 235, 190, 0.14), 0 4px 12px rgba(0, 0, 0, 0.45);
   display: inline-block;
-}
-
-.score-display.is-counting {
-  animation: scoreTick 180ms ease-out;
-}
-
-@keyframes scoreTick {
-  0% { transform: scale(1.045); }
-  100% { transform: scale(1); }
+  contain: layout style;
 }
 
 .score-display.is-shaken {
@@ -1211,16 +1205,12 @@ button:disabled {
 
 .hand-fan {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(126px, 1fr));
   gap: 10px;
   align-items: stretch;
 }
 
 .play-card {
-  --mx: 50%;
-  --my: 18%;
-  --rx: 0deg;
-  --ry: 0deg;
   --rest-rot: 0deg;
   --land-rot: -2deg;
   position: relative;
@@ -1238,8 +1228,8 @@ button:disabled {
   align-items: stretch;
   justify-content: space-between;
   contain: layout style;
-  transform: rotate(var(--rest-rot));
-  transition: transform 150ms var(--ease-out), box-shadow 180ms var(--ease-out), opacity 150ms var(--ease-out), filter 180ms var(--ease-out);
+  transform: translate3d(0, 0, 0) rotate(var(--rest-rot));
+  transition: transform 130ms var(--ease-out), opacity 130ms var(--ease-out);
 }
 
 .play-card::before {
@@ -1304,31 +1294,28 @@ button:disabled {
 }
 
 @keyframes cardDeal {
-  0% { opacity: 0; transform: translateY(30px) rotate(calc(var(--rest-rot) - 7deg)) rotateX(24deg) scale(0.92); }
-  62% { opacity: 1; transform: translateY(-4px) rotate(calc(var(--rest-rot) + 1.5deg)) rotateX(-4deg) scale(1.015); }
-  100% { opacity: 1; transform: rotate(var(--rest-rot)) rotateX(0deg) scale(1); }
+  0% { opacity: 0; transform: translate3d(0, 18px, 0) rotate(calc(var(--rest-rot) - 5deg)) scale(0.95); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) rotate(var(--rest-rot)) scale(1); }
 }
 
 .play-card:hover:not(:disabled),
 .play-card:focus-visible:not(:disabled) {
-  transform: perspective(760px) rotateX(var(--rx)) rotateY(var(--ry)) translateY(-10px) rotate(var(--rest-rot)) scale(1.035);
-  box-shadow: var(--shadow-card-hover);
+  transform: translate3d(0, -8px, 0) rotate(var(--rest-rot)) scale(1.025);
   z-index: 3;
 }
 
 .play-card:hover:not(:disabled)::before,
 .play-card:focus-visible:not(:disabled)::before {
-  opacity: 0.5;
+  opacity: 0.45;
 }
 
 .play-card:active:not(:disabled) {
-  transform: perspective(760px) rotateX(var(--rx)) rotateY(var(--ry)) translateY(-3px) rotate(var(--rest-rot)) scale(0.975);
-  transition-duration: 70ms;
+  transform: translate3d(0, -2px, 0) rotate(var(--rest-rot)) scale(0.98);
+  transition-duration: 60ms;
 }
 
 .play-card:disabled {
-  opacity: 0.58;
-  filter: grayscale(0.32) contrast(0.96) brightness(0.97);
+  opacity: 0.56;
   cursor: not-allowed;
 }
 
@@ -1336,20 +1323,17 @@ button:disabled {
   width: 112px;
   min-height: 130px;
   cursor: default;
-  transform: rotate(var(--land-rot));
+  transform: translate3d(0, 0, 0) rotate(var(--land-rot));
   pointer-events: none;
 }
 
 .play-card.is-table-card.is-land-in {
-  animation: tableCardLand 520ms var(--ease-out) backwards;
-  animation-delay: var(--land-delay, 0ms);
+  animation: tableCardLand 260ms var(--ease-out) backwards;
 }
 
 @keyframes tableCardLand {
-  0% { opacity: 0; transform: translateY(-34px) rotate(calc(var(--land-rot) - 9deg)) rotateX(48deg) scale(0.9); }
-  58% { opacity: 1; transform: translateY(3px) rotate(calc(var(--land-rot) + 1.6deg)) rotateX(-7deg) scale(1.025); }
-  78% { transform: translateY(-1px) rotate(var(--land-rot)) rotateX(2deg) scale(0.995); }
-  100% { opacity: 1; transform: rotate(var(--land-rot)) rotateX(0deg) scale(1); }
+  0% { opacity: 0; transform: translate3d(0, -18px, 0) rotate(calc(var(--land-rot) - 5deg)) scale(0.94); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) rotate(var(--land-rot)) scale(1); }
 }
 
 .play-card.is-flight-card {

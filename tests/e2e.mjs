@@ -61,6 +61,9 @@ try {
   const bountyVisible = await page.locator('#bounty-pill').isVisible();
   if (!bountyVisible) throw new Error('Expected Halfway Bounty pill to be visible');
 
+  const snapVisible = await page.locator('#btn-snap').isVisible();
+  if (!snapVisible) throw new Error('Expected Snap! button to be visible');
+
   const reducedMotion = await page.evaluate(
     () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );

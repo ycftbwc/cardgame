@@ -88,6 +88,20 @@ function assert(cond, msg) {
   assert(mechMatch.players[1].shields === 0 && !mechMatch.players[1].trap && mechMatch.players[1].score === 30, 'Shatter should break defenses and deal 10');
   assert(mechMatch.players[0].score === 27, `Mega Chain should grant +4 (got ${mechMatch.players[0].score})`);
 
+  // Dynamic Target, Max EP, Hand Size, and Snap tests
+  const dynMatch = OpDeck.Engine.createMatch({ seed: 103, location: 'classic' });
+  const snapRes = OpDeck.Engine.snapMatch(dynMatch, 0);
+  assert(snapRes.ok && dynMatch.config.targetScore === 115 && dynMatch.ap === 2, 'Snap should raise Goal by +15 and grant +1 AP');
+  assert(!OpDeck.Engine.snapMatch(dynMatch, 0).ok, 'Snap can only be used once per match');
+  dynMatch.players[0].hand = [
+    { uid: 'd1', id: 'mana_crystal', name: 'Mana Surge', symbol: '+1 MAX⚡', cost: 1, category: 'guard', targetMode: 'self', formula: 'You +2 & +1 Max EP' },
+    { uid: 'd2', id: 'expand_hand', name: 'Expand Hand', symbol: '+2 · +1🃏', cost: 1, category: 'guard', targetMode: 'self', formula: 'You +2, +1 Hand Size & draw 1' },
+  ];
+  OpDeck.Engine.playCard(dynMatch, 0, 'd1', 'self');
+  OpDeck.Engine.playCard(dynMatch, 0, 'd2', 'self');
+  assert(dynMatch.players[0].maxAp === 3, `Mana Surge should raise maxAp to 3 (got ${dynMatch.players[0].maxAp})`);
+  assert(dynMatch.players[0].handTargetSize === 6, `Expand Hand should raise handTargetSize to 6 (got ${dynMatch.players[0].handTargetSize})`);
+
   // Momentum Aura adds +2 to Boost cards
   const auraMatch = OpDeck.Engine.createMatch({ seed: 7, location: 'classic' });
   auraMatch.players[0].aura = { type: 'boost', turns: 3 };
@@ -163,7 +177,7 @@ for (let i = 0; i < MATCHES; i++) {
   maxTurns = Math.max(maxTurns, state.turn);
   if (state.turn < 6) quickBlowouts++;
   if (state.turn > 25) stalls++;
-  if (loserScore >= TARGET * 0.7) closeGames++;
+  if (loserScore >= state.config.targetScore * 0.7) closeGames++;
 }
 
 const summary = {

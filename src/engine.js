@@ -8,7 +8,7 @@
     mode: 'ai', // 'ai' | 'local'
     startingAp: 2,
     handTargetSize: 5,
-    maxHandSize: 6,
+    maxHandSize: 7,
   };
 
   const LOCATIONS = [
@@ -20,7 +20,7 @@
     'surge_felt',
   ];
 
-  function makePlayerState(id, name, isAi) {
+  function makePlayerState(id, name, isAi, config) {
     return {
       id,
       name,
@@ -32,6 +32,10 @@
       empowered: false,
       exposed: 0,
       decay: 0,
+      maxAp: (config && config.startingAp) || 2,
+      nextTurnApMod: 0,
+      handTargetSize: (config && config.handTargetSize) || 5,
+      snapped: false,
       hand: [],
       recentCardIds: [],
       cardsPlayed: 0,
@@ -86,11 +90,12 @@
         : (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
     const rng = OpDeck.Director.createRng(seed);
 
-    const p1 = makePlayerState('p1', config.mode === 'local' ? 'Player 1' : 'You', false);
+    const p1 = makePlayerState('p1', config.mode === 'local' ? 'Player 1' : 'You', false, config);
     const p2 = makePlayerState(
       'p2',
       config.mode === 'local' ? 'Player 2' : 'Axiom',
-      config.mode === 'ai'
+      config.mode === 'ai',
+      config
     );
 
     const location = options.location || LOCATIONS[Math.floor(rng() * LOCATIONS.length)];
@@ -103,6 +108,7 @@
       turn: 1,
       activeIndex: 0,
       ap: 1, // Opening Turn 1 starts at 1 AP to balance first-mover tempo; 2 AP thereafter
+      turnMaxAp: 1,
       cardsPlayedThisTurn: 0,
       categoriesPlayedThisTurn: [],
       resonanceTriggeredThisTurn: false,
@@ -292,6 +298,22 @@
     if (preview.grantAp) {
       state.ap += preview.grantAp;
     }
+    if (preview.grantMaxAp) {
+      actor.maxAp = Math.min(3, actor.maxAp + preview.grantMaxAp);
+    }
+    if (preview.grantHandSize) {
+      actor.handTargetSize = Math.min(state.config.maxHandSize, actor.handTargetSize + preview.grantHandSize);
+    }
+    if (preview.sapOppAp) {
+      opp.nextTurnApMod -= preview.sapOppAp;
+    }
+    if (preview.discardOpp && opp.hand.length > 0) {
+      const dropIdx = Math.floor(state.rng() * opp.hand.length);
+      opp.hand.splice(dropIdx, 1);
+    }
+    if (preview.targetDelta) {
+      state.config.targetScore = Math.max(35, Math.min(250, state.config.targetScore + preview.targetDelta));
+    }
     if (preview.drawExtra) {
       drawCards(state, playerIndex, preview.drawExtra);
     }
@@ -362,12 +384,11 @@
       extras.push('+2 Round-10');
     }
 
-    // Halfway Bounty: first player to reach 50% of goal claims +5 & +1 Shield
+    // Halfway Bounty: first player to reach 50% of goal claims +4
     if (!state.bountyClaimed && actor.score >= Math.ceil(state.config.targetScore * 0.5)) {
       state.bountyClaimed = true;
-      actor.score += 5;
-      actor.shields = Math.min(2, actor.shields + 1);
-      extras.push('+5 Bounty');
+      actor.score += 4;
+      extras.push('+4 Bounty');
     }
 
     updateLeaderTracking(state);
@@ -395,6 +416,20 @@
     state.history.unshift(logEntry);
 
     return { ok: true, entry: logEntry };
+  }
+
+  function snapMatch(state, playerIndex) {
+    if (state.winnerIndex !== null) return { ok: false, reason: 'Match finished' };
+    if (state.activeIndex !== playerIndex) return { ok: false, reason: 'Not your turn' };
+    const actor = state.players[playerIndex];
+    if (actor.snapped) return { ok: false, reason: 'Already snapped this match' };
+    actor.snapped = true;
+    state.config.targetScore = Math.min(250, state.config.targetScore + 15);
+    state.ap += 1;
+    state.turnMaxAp = Math.max(state.turnMaxAp || state.ap, state.ap);
+    updateLeaderTracking(state);
+    checkVictory(state);
+    return { ok: true, targetScore: state.config.targetScore, ap: state.ap };
   }
 
   function redrawHand(state, playerIndex) {
@@ -433,20 +468,29 @@
       });
 
       state.turn += 1;
+
+      // Dynamic Felt Shift: every 4 turns, rotate to a different table rule
+      if (state.turn > 1 && state.turn % 4 === 1) {
+        const others = LOCATIONS.filter((l) => l !== state.location);
+        if (others.length > 0) {
+          state.location = others[Math.floor(state.rng() * others.length)];
+        }
+      }
     }
 
     state.activeIndex = nextIndex;
-    state.ap =
-      state.location === 'surge_felt' && state.turn % 3 === 0
-        ? state.config.startingAp + 1
-        : state.config.startingAp;
+    const nextPlayer = state.players[nextIndex];
+    const baseAp = nextPlayer.maxAp + (nextPlayer.nextTurnApMod || 0);
+    nextPlayer.nextTurnApMod = 0;
+    const surgeBonus = state.location === 'surge_felt' && state.turn % 3 === 0 ? 1 : 0;
+    state.ap = Math.max(1, baseAp + surgeBonus);
+    state.turnMaxAp = state.ap;
     state.cardsPlayedThisTurn = 0;
     state.categoriesPlayedThisTurn = [];
     state.resonanceTriggeredThisTurn = false;
     state.redrawsLeft = 1;
 
     // Tick active Aura & status effects for the upcoming player
-    const nextPlayer = state.players[nextIndex];
     if (nextPlayer.decay > 0) {
       nextPlayer.score = Math.max(0, nextPlayer.score - 3);
       nextPlayer.decay -= 1;
@@ -465,8 +509,8 @@
       }
     }
 
-    // Refill next player's hand up to handTargetSize (minimum 1 fresh draw if below maxHandSize)
-    const needed = Math.max(1, state.config.handTargetSize - nextPlayer.hand.length);
+    // Refill next player's hand up to dynamic handTargetSize (minimum 1 fresh draw if below maxHandSize)
+    const needed = Math.max(1, nextPlayer.handTargetSize - nextPlayer.hand.length);
     drawCards(state, nextIndex, needed);
 
     return { ok: true, activeIndex: state.activeIndex, turn: state.turn };
@@ -478,6 +522,7 @@
     resolveTargetsForCard,
     getPlayPreview,
     playCard,
+    snapMatch,
     redrawHand,
     endTurn,
   };
