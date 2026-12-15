@@ -190,6 +190,18 @@ body::after {
   100% { transform: scale(1); }
 }
 
+.meta-pill.is-sudden {
+  background: linear-gradient(180deg, #7a2b33, #3d1218);
+  border-color: rgba(240, 120, 131, 0.65);
+  color: #ffd9de;
+  animation: suddenPillPulse 900ms ease-in-out infinite;
+}
+
+@keyframes suddenPillPulse {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.25); }
+}
+
 .topbar-controls {
   display: flex;
   flex-wrap: wrap;
@@ -337,9 +349,29 @@ button:disabled {
     inset 18px 0 34px rgba(0, 0, 0, 0.24),
     inset -18px 0 34px rgba(0, 0, 0, 0.24),
     0 1px 0 rgba(255, 214, 150, 0.18);
+  --spot-x: 50%;
+  --spot-y: 42%;
+  --spot-tint: 232, 185, 86;
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.table-felt[data-leader="p0"] {
+  --spot-tint: 72, 209, 143;
+}
+
+.table-felt[data-leader="p1"] {
+  --spot-tint: 110, 168, 254;
+}
+
+.table-felt[data-sudden="true"] {
+  animation: suddenTablePulse 1.15s ease-in-out infinite;
+}
+
+@keyframes suddenTablePulse {
+  0%, 100% { box-shadow: inset 0 2px 3px rgba(255, 240, 200, 0.16), inset 0 -18px 34px rgba(0, 0, 0, 0.42), inset 0 0 42px rgba(220, 60, 70, 0.12), 0 1px 0 rgba(255, 214, 150, 0.18); }
+  50% { box-shadow: inset 0 2px 3px rgba(255, 240, 200, 0.16), inset 0 -18px 34px rgba(0, 0, 0, 0.42), inset 0 0 64px rgba(220, 60, 70, 0.3), 0 1px 0 rgba(255, 214, 150, 0.18); }
 }
 
 .table-felt::before {
@@ -372,8 +404,19 @@ button:disabled {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(ellipse 62% 48% at 50% 40%, rgba(255, 225, 160, 0.17), transparent 62%),
+    radial-gradient(ellipse 62% 48% at var(--spot-x, 50%) var(--spot-y, 42%), rgba(var(--spot-tint, 232, 185, 86), 0.2), rgba(255, 225, 160, 0.1) 45%, transparent 68%),
     radial-gradient(ellipse 95% 80% at 50% 100%, rgba(0, 0, 0, 0.22), transparent 55%);
+  opacity: 0.78;
+  transition: opacity 600ms var(--ease-out);
+}
+
+.table-felt[data-phase="late"] .felt-lighting::before {
+  opacity: 0.95;
+}
+
+.table-felt[data-phase="closing"] .felt-lighting::before,
+.table-felt[data-phase="sudden"] .felt-lighting::before {
+  opacity: 1;
 }
 
 .felt-lighting::after {
@@ -393,6 +436,44 @@ button:disabled {
 @keyframes dustDrift {
   from { transform: translate3d(-8px, -6px, 0); }
   to { transform: translate3d(10px, 14px, 0); }
+}
+
+.felt-flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 550ms var(--ease-out);
+  background: radial-gradient(ellipse 60% 55% at 50% 45%, rgba(232, 185, 86, 0.5), transparent 65%);
+  pointer-events: none;
+}
+
+.table-felt.is-flashing .felt-flash {
+  opacity: 0.62;
+  transition-duration: 70ms;
+}
+
+.table-felt[data-flash="boost"] .felt-flash {
+  background: radial-gradient(ellipse 60% 55% at 50% 45%, rgba(72, 209, 143, 0.55), transparent 65%);
+}
+
+.table-felt[data-flash="disrupt"] .felt-flash {
+  background: radial-gradient(ellipse 60% 55% at 50% 45%, rgba(240, 90, 104, 0.55), transparent 65%);
+}
+
+.table-felt[data-flash="tactic"] .felt-flash {
+  background: radial-gradient(ellipse 60% 55% at 50% 45%, rgba(110, 168, 254, 0.55), transparent 65%);
+}
+
+.table-felt[data-flash="guard"] .felt-flash {
+  background: radial-gradient(ellipse 60% 55% at 50% 45%, rgba(179, 151, 235, 0.55), transparent 65%);
+}
+
+.table-felt[data-flash="trap"] .felt-flash {
+  background: radial-gradient(ellipse 60% 55% at 50% 45%, rgba(249, 184, 122, 0.6), transparent 65%);
+}
+
+.table-felt[data-flash="aura"] .felt-flash {
+  background: radial-gradient(ellipse 60% 55% at 50% 45%, rgba(140, 233, 233, 0.55), transparent 65%);
 }
 
 .location-banner {
@@ -506,7 +587,7 @@ button:disabled {
 .score-float {
   position: absolute;
   right: 14px;
-  top: 8px;
+  top: 34px;
   z-index: 5;
   font-size: 1.05rem;
   font-weight: 900;
@@ -528,20 +609,28 @@ button:disabled {
 
 .placard-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
 }
 
 .player-id {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .player-name {
   font-size: 0.95rem;
   font-weight: 700;
+  max-width: 9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .turn-tag {
@@ -549,6 +638,10 @@ button:disabled {
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 999px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   background: rgba(229, 169, 59, 0.18);
   color: var(--accent-gold);
   border: 1px solid rgba(229, 169, 59, 0.4);
@@ -559,6 +652,10 @@ button:disabled {
   font-weight: 700;
   padding: 2px 8px;
   border-radius: 999px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   background: linear-gradient(180deg, rgba(110, 168, 254, 0.24), rgba(110, 168, 254, 0.1));
   color: #a9ccff;
   border: 1px solid rgba(110, 168, 254, 0.4);
@@ -577,11 +674,32 @@ button:disabled {
   border-color: rgba(240, 120, 131, 0.4);
 }
 
+.skill-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(232, 185, 86, 0.26), rgba(232, 185, 86, 0.12));
+  color: #f2d492;
+  border: 1px solid rgba(232, 185, 86, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.18), 0 2px 6px rgba(0, 0, 0, 0.24);
+  white-space: nowrap;
+}
+
 .status-badges {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 5px;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.shield-badge,
+.trap-badge,
+.aura-badge {
+  white-space: nowrap;
 }
 
 .shield-badge {
@@ -642,6 +760,18 @@ button:disabled {
   100% { transform: scale(1); }
 }
 
+.score-display.is-shaken {
+  animation: scoreShake 340ms ease-out;
+}
+
+@keyframes scoreShake {
+  0% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  55% { transform: translateX(3px); }
+  80% { transform: translateX(-1.5px); }
+  100% { transform: translateX(0); }
+}
+
 .score-goal {
   font-size: 0.875rem;
   font-weight: 600;
@@ -656,6 +786,14 @@ button:disabled {
   border-radius: 6px;
   background: rgba(0, 0, 0, 0.45);
   border: 1px solid rgba(255, 255, 255, 0.18);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.score-goal {
+  flex-shrink: 0;
 }
 
 .preview-pill.is-gain {
@@ -714,6 +852,13 @@ button:disabled {
   justify-content: flex-end;
   padding-right: 12px;
   perspective: 700px;
+  transform-origin: 85% 50%;
+  animation: fanSway 7s ease-in-out infinite alternate;
+}
+
+@keyframes fanSway {
+  from { transform: rotate(-0.35deg); }
+  to { transform: rotate(0.35deg); }
 }
 
 .card-back {
@@ -865,7 +1010,16 @@ button:disabled {
   gap: 6px;
   min-height: 138px;
   text-align: center;
+  border-radius: 16px;
+  transition: box-shadow 450ms var(--ease-out), background-color 450ms var(--ease-out);
 }
+
+.play-mat[data-last-category="boost"] { box-shadow: inset 0 0 44px rgba(72, 209, 143, 0.2); }
+.play-mat[data-last-category="disrupt"] { box-shadow: inset 0 0 44px rgba(240, 90, 104, 0.22); }
+.play-mat[data-last-category="tactic"] { box-shadow: inset 0 0 44px rgba(110, 168, 254, 0.2); }
+.play-mat[data-last-category="guard"] { box-shadow: inset 0 0 44px rgba(179, 151, 235, 0.22); }
+.play-mat[data-last-category="trap"] { box-shadow: inset 0 0 44px rgba(249, 184, 122, 0.24); }
+.play-mat[data-last-category="aura"] { box-shadow: inset 0 0 44px rgba(140, 233, 233, 0.22); }
 
 .played-slot {
   position: relative;
@@ -924,6 +1078,9 @@ button:disabled {
   border-radius: 999px;
   border: 1px solid rgba(255, 230, 170, 0.2);
   box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.14), 0 5px 12px rgba(0, 0, 0, 0.32);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 .dealer-controls {
@@ -1032,7 +1189,7 @@ button:disabled {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
-  align-items: end;
+  align-items: stretch;
 }
 
 .play-card {
@@ -1108,6 +1265,13 @@ button:disabled {
     inset 0 0 0 1px rgba(255, 255, 255, 0.55),
     inset 0 0 16px rgba(120, 92, 48, 0.13),
     inset 0 -8px 14px rgba(120, 92, 48, 0.07);
+  animation: cardBreathe 5.5s ease-in-out infinite alternate;
+  animation-delay: var(--deal-delay, 0ms);
+}
+
+@keyframes cardBreathe {
+  from { transform: translateY(0); }
+  to { transform: translateY(-1px); }
 }
 
 .play-card[data-category="boost"] .play-card-inner {
@@ -1204,6 +1368,12 @@ button:disabled {
   gap: 4px;
   font-size: 0.72rem;
   font-weight: 800;
+  min-width: 0;
+}
+
+.card-corner-bot {
+  justify-content: flex-end;
+  min-height: 1rem;
 }
 
 .card-suit {
@@ -1212,6 +1382,17 @@ button:disabled {
   gap: 4px;
   text-transform: uppercase;
   letter-spacing: 0.03em;
+  min-width: 0;
+}
+
+.card-suit svg {
+  flex-shrink: 0;
+}
+
+.card-suit-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .suit-boost { color: var(--suit-boost); }
@@ -1222,6 +1403,7 @@ button:disabled {
 .suit-aura { color: #0e7490; }
 
 .card-ap {
+  flex-shrink: 0;
   padding: 1px 7px;
   border-radius: 999px;
   background: radial-gradient(circle at 50% 32%, #f7c65c, #c98224 72%);
@@ -1238,12 +1420,13 @@ button:disabled {
 }
 
 .card-symbol {
-  font-size: 1.55rem;
+  font-size: clamp(1.05rem, 1.15rem + 0.45vw, 1.6rem);
   font-weight: 900;
   letter-spacing: -0.03em;
   line-height: 1.05;
   color: #171410;
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72), 0 -1px 1px rgba(80, 62, 36, 0.18);
+  overflow-wrap: anywhere;
 }
 
 .card-title {
@@ -1252,6 +1435,9 @@ button:disabled {
   font-weight: 700;
   color: var(--card-ink-muted);
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.55);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .card-rule {
@@ -1264,6 +1450,8 @@ button:disabled {
   border: 1px solid rgba(150, 128, 92, 0.34);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), inset 0 -3px 6px rgba(120, 92, 48, 0.13);
   color: var(--card-ink);
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 .card-rule.is-blocked {
@@ -1342,10 +1530,18 @@ button:disabled {
   color: var(--text-light);
 }
 
+.history-item > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .history-eq {
   font-family: var(--font-mono);
   font-size: 0.78rem;
   color: var(--text-light);
+  margin-left: auto;
+  text-align: right;
+  overflow-wrap: anywhere;
 }
 
 .history-empty {
@@ -1384,9 +1580,10 @@ button:disabled {
 
 .dialog-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 10px;
   margin-bottom: 12px;
 }
 

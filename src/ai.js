@@ -67,6 +67,39 @@
     return score;
   }
 
+  // Adaptive skill: tune sharpness to the human's persistent rating plus the
+  // in-match score margin, so games stay tense without feeling brutal.
+  // level 0 = warming up vs a struggling player, 3 = full sharpness vs an expert.
+  const SKILL_SETTINGS = [
+    { blunder: 0.16, jitter: 2.4, pairChance: 0.55, mercy: 0.5 },
+    { blunder: 0.09, jitter: 1.7, pairChance: 0.78, mercy: 0.3 },
+    { blunder: 0.04, jitter: 1.0, pairChance: 0.92, mercy: 0.12 },
+    { blunder: 0.015, jitter: 0.55, pairChance: 1, mercy: 0 },
+  ];
+
+  function clampSkillLevel(level) {
+    return Math.max(0, Math.min(3, Math.round(level)));
+  }
+
+  function getSkillState(state, aiIndex) {
+    const profile = (state.config && state.config.profile) || {};
+    const elo = Number(profile.elo);
+    let level = Number.isFinite(elo) ? (elo < 1425 ? 0 : elo < 1525 ? 1 : elo < 1625 ? 2 : 3) : 1;
+    const human = state.players[1 - aiIndex];
+    const ai = state.players[aiIndex];
+    const margin = human.score - ai.score;
+    if (state.config.mode === 'ai') {
+      if (margin >= 20) level += 1;
+      else if (margin <= -20) level -= 1;
+    }
+    level = clampSkillLevel(level);
+    return { level, margin, settings: SKILL_SETTINGS[level] };
+  }
+
+  function getSkillLevel(state, aiIndex) {
+    return getSkillState(state, aiIndex === undefined ? 1 : aiIndex).level;
+  }
+
   /**
    * Choose the best next single action { cardUid, target } for the AI given its current AP,
    * looking ahead up to 2 cards within the turn. Returns null if no worthwhile play exists.
@@ -83,8 +116,9 @@
       return null;
     }
 
-    let bestAction = null;
-    let bestValue = -Infinity;
+    const skill = getSkillState(state, aiIndex);
+    const settings = skill.settings;
+    const candidates = [];
 
     // Candidate 1st moves
     for (const card1 of actor.hand) {
@@ -107,16 +141,14 @@
 
         // Immediate winning 1st card always wins priority
         if (val1Only >= 9000) {
-          if (val1Only > bestValue) {
-            bestValue = val1Only;
-            bestAction = { cardUid: card1.uid, target: t1 };
-          }
+          candidates.push({ cardUid: card1.uid, target: t1, value: val1Only, category: card1.category });
           continue;
         }
 
         let lineBest = val1Only;
         const remAp = ap - card1.cost;
-        if (remAp > 0) {
+        const considerPairs = remAp > 0 && (settings.pairChance >= 1 || state.rng() <= settings.pairChance);
+        if (considerPairs) {
           for (const card2 of sim1.actor.hand) {
             if (card2.cost > remAp) continue;
             const def2 = CARD_BY_ID[card2.id];
@@ -140,18 +172,49 @@
           }
         }
 
-        // Tiny deterministic-friendly jitter so equal lines vary naturally
-        const jitter = (state.rng() - 0.5) * 1.4;
-        if (lineBest + jitter > bestValue) {
-          bestValue = lineBest + jitter;
-          bestAction = { cardUid: card1.uid, target: t1 };
-        }
+        // Adaptive jitter: wider vs newer/struggling players, tighter vs experts
+        const jitter = (state.rng() - 0.5) * settings.jitter;
+        candidates.push({
+          cardUid: card1.uid,
+          target: t1,
+          value: lineBest + jitter,
+          category: card1.category,
+        });
       }
     }
 
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => b.value - a.value);
+    let chosen = candidates[0];
+
+    // Occasional human-like imperfection at lower skill levels (never on a lethal line)
+    if (
+      chosen.value < 9000 &&
+      candidates.length > 1 &&
+      settings.blunder > 0 &&
+      state.rng() < settings.blunder
+    ) {
+      const topCount = Math.min(3, candidates.length);
+      const pick = candidates[Math.floor(state.rng() * topCount)];
+      if (pick && pick.value > 0.5) chosen = pick;
+    }
+
+    // Mercy: when well ahead of a struggling player, prefer a constructive
+    // play over piling on with an attack.
+    if (
+      skill.level <= 1 &&
+      skill.margin <= -20 &&
+      chosen.category === 'disrupt' &&
+      settings.mercy > 0 &&
+      state.rng() < settings.mercy
+    ) {
+      const safe = candidates.find((c) => c.value > 0.5 && c.category !== 'disrupt');
+      if (safe) chosen = safe;
+    }
+
     // Don't play a net-harmful card just to spend AP
-    if (bestValue <= 0.5) return null;
-    return bestAction;
+    if (chosen.value <= 0.5) return null;
+    return { cardUid: chosen.cardUid, target: chosen.target };
   }
 
   function peekIntent(state, aiIndex) {
@@ -184,5 +247,7 @@
   OpDeck.AI = {
     chooseNextAction,
     peekIntent,
+    getSkillLevel,
+    getSkillState,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

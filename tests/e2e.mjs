@@ -63,6 +63,17 @@ try {
     if (dealtCount < 1) throw new Error('Expected hand cards to use the deal-in animation');
   }
 
+  const skillVisible = await page.locator('#p1-skill').isVisible();
+  if (!skillVisible) throw new Error('Expected adaptive skill badge to be visible in AI mode');
+
+  const ambience = await page.evaluate(() => {
+    const felt = document.querySelector('.table-felt');
+    return { leader: felt?.dataset.leader, phase: felt?.dataset.phase };
+  });
+  if (!ambience.leader || !ambience.phase) {
+    throw new Error(`Expected reactive table ambience state, got ${JSON.stringify(ambience)}`);
+  }
+
   await page.click('#btn-redraw');
   const redrawText = await page.textContent('#btn-redraw');
   if (!redrawText?.includes('0')) throw new Error(`Expected Redraw (0), got ${redrawText}`);

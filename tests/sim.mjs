@@ -34,6 +34,19 @@ function assert(cond, msg) {
   const trKeys = Object.keys(OpDeck.I18n.STRINGS.tr).sort();
   assert(JSON.stringify(enKeys) === JSON.stringify(trKeys), 'EN/TR i18n keys must match');
 
+  // Adaptive AI skill levels follow the persistent rating and in-match margin
+  const skillOf = (elo, p0Score, p1Score) => {
+    const sm = OpDeck.Engine.createMatch({ seed: 123, profile: { elo } });
+    sm.players[0].score = p0Score;
+    sm.players[1].score = p1Score;
+    return OpDeck.AI.getSkillLevel(sm, 1);
+  };
+  assert(skillOf(1200, 0, 0) === 0, 'Low-rated player should face warming-up Axiom');
+  assert(skillOf(1500, 0, 0) === 1, 'Mid-rated player should face steady Axiom');
+  assert(skillOf(1700, 0, 0) === 3, 'High-rated player should face expert Axiom');
+  assert(skillOf(1700, 0, 30) === 2, 'Axiom should ease off while far ahead');
+  assert(skillOf(1500, 30, 0) === 2, 'Axiom should sharpen while behind');
+
   // Redraw test
   const r = OpDeck.Engine.redrawHand(m, 0);
   assert(r.ok && m.redrawsLeft === 0 && m.players[0].hand.length === 5, 'Redraw should refresh 5 cards once');
