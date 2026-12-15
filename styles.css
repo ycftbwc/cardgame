@@ -32,10 +32,7 @@
   --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.75) inset, 0 -1px 0 rgba(116, 92, 58, 0.14) inset,
-    0 12px 24px rgba(0, 0, 0, 0.42), 0 2px 5px rgba(0, 0, 0, 0.4);
-  --shadow-card-hover: 0 1px 0 rgba(255, 255, 255, 0.9) inset, 0 -1px 0 rgba(116, 92, 58, 0.16) inset,
-    0 26px 38px rgba(0, 0, 0, 0.52), 0 5px 12px rgba(0, 0, 0, 0.42);
+  --shadow-card: 0 4px 10px rgba(0, 0, 0, 0.36);
 }
 
 *,
@@ -49,31 +46,12 @@ body {
   margin: 0;
   padding: 0;
   min-height: 100%;
-  background:
-    radial-gradient(ellipse 90% 55% at 50% -8%, rgba(255, 196, 110, 0.16), transparent 55%),
-    radial-gradient(ellipse 120% 90% at 50% 50%, #241610 0%, #170f0a 52%, #0a0605 100%);
+  background: #140d09 linear-gradient(180deg, #241610 0%, #140d09 60%, #0b0706 100%);
   color: var(--text-light);
   font-family: var(--font-sans);
   font-size: 15px;
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
-}
-
-body {
-  position: relative;
-  isolation: isolate;
-}
-
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -2;
-  pointer-events: none;
-  background:
-    repeating-linear-gradient(90deg, transparent 0 118px, rgba(0, 0, 0, 0.38) 118px 120px, rgba(255, 190, 120, 0.045) 120px 122px, transparent 122px 240px),
-    repeating-linear-gradient(0deg, rgba(255, 176, 96, 0.025) 0 2px, transparent 2px 7px, rgba(0, 0, 0, 0.05) 7px 8px, transparent 8px 15px),
-    linear-gradient(180deg, #2b1a10, #17100b 58%, #0b0706);
 }
 
 ::selection {
@@ -114,12 +92,6 @@ body::before {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  animation: roomIn 520ms var(--ease-out) both;
-}
-
-@keyframes roomIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
 }
 
 /* Topbar */
@@ -180,14 +152,8 @@ body::before {
 
 .meta-pill.is-sudden {
   background: linear-gradient(180deg, #7a2b33, #3d1218);
-  border-color: rgba(240, 120, 131, 0.65);
+  border-color: rgba(240, 120, 131, 0.75);
   color: #ffd9de;
-  animation: suddenPillPulse 900ms ease-in-out infinite;
-}
-
-@keyframes suddenPillPulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.82; transform: scale(1.03); }
 }
 
 .topbar-controls {
@@ -289,16 +255,9 @@ button:disabled {
   position: relative;
   padding: 13px;
   border-radius: 24px;
-  background:
-    repeating-linear-gradient(93deg, rgba(255, 190, 120, 0.055) 0 2px, transparent 2px 9px, rgba(0, 0, 0, 0.16) 9px 11px, transparent 11px 23px),
-    linear-gradient(160deg, #6b4126 0%, var(--wood-light) 34%, #3c2314 72%, var(--wood-dark) 100%);
+  background: linear-gradient(160deg, #6b4126 0%, var(--wood-light) 34%, #3c2314 72%, var(--wood-dark) 100%);
   border: 1px solid #7a4f2e;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 216, 160, 0.38),
-    inset 0 -14px 26px rgba(0, 0, 0, 0.5),
-    inset 3px 0 8px rgba(255, 190, 120, 0.08),
-    0 24px 48px rgba(0, 0, 0, 0.62),
-    0 4px 14px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.52);
 }
 
 .table-rail::before {
@@ -308,53 +267,23 @@ button:disabled {
   border-radius: 19px;
   pointer-events: none;
   border: 1px solid rgba(255, 205, 140, 0.14);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.28);
 }
 
 .table-felt {
   position: relative;
   border-radius: 15px;
   padding: 14px 16px;
-  background:
-    repeating-linear-gradient(48deg, rgba(255, 255, 255, 0.018) 0 1px, transparent 1px 3px),
-    repeating-linear-gradient(-52deg, rgba(0, 0, 0, 0.055) 0 1px, transparent 1px 3px),
-    radial-gradient(ellipse 78% 68% at 50% 42%, #28684a 0%, var(--felt-center) 52%, var(--felt-edge) 100%);
+  background: radial-gradient(ellipse 78% 68% at 50% 42%, #28684a 0%, var(--felt-center) 52%, var(--felt-edge) 100%);
   border: 2px solid var(--felt-line);
-  box-shadow:
-    inset 0 2px 3px rgba(255, 240, 200, 0.16),
-    inset 0 -18px 34px rgba(0, 0, 0, 0.42),
-    inset 18px 0 34px rgba(0, 0, 0, 0.24),
-    inset -18px 0 34px rgba(0, 0, 0, 0.24),
-    0 1px 0 rgba(255, 214, 150, 0.18);
-  --spot-tint: 232, 185, 86;
+  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.36);
   display: flex;
   flex-direction: column;
   gap: 12px;
   contain: layout style;
 }
 
-.table-felt[data-leader="p0"] {
-  --spot-tint: 72, 209, 143;
-}
-
-.table-felt[data-leader="p1"] {
-  --spot-tint: 110, 168, 254;
-}
-
-.table-felt[data-sudden="true"]::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  box-shadow: inset 0 0 64px rgba(220, 60, 70, 0.34);
-  animation: suddenTablePulse 1.15s ease-in-out infinite;
-  z-index: 0;
-}
-
-@keyframes suddenTablePulse {
-  0%, 100% { opacity: 0.35; }
-  50% { opacity: 1; }
+.table-felt[data-sudden="true"] {
+  border-color: rgba(240, 90, 104, 0.65);
 }
 
 .table-felt > * {
@@ -375,61 +304,19 @@ button:disabled {
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse 95% 80% at 50% 100%, rgba(0, 0, 0, 0.22), transparent 55%);
-  opacity: 0.82;
+  background: radial-gradient(ellipse 64% 52% at 50% 42%, rgba(232, 185, 86, 0.14), transparent 68%);
 }
 
 .felt-spotlight {
-  position: absolute;
-  left: 50%;
-  top: 42%;
-  width: 680px;
-  height: 460px;
-  margin-left: -340px;
-  margin-top: -230px;
-  border-radius: 50%;
-  background: radial-gradient(ellipse 52% 48% at 50% 50%, rgba(var(--spot-tint, 232, 185, 86), 0.22), rgba(255, 225, 160, 0.09) 45%, transparent 70%);
-  transform: translate3d(var(--spot-dx, 0px), var(--spot-dy, 0px), 0);
-  will-change: transform;
-  opacity: 0.78;
-  transition: opacity 450ms var(--ease-out);
-  pointer-events: none;
-}
-
-.table-felt[data-phase="late"] .felt-spotlight {
-  opacity: 0.95;
-}
-
-.table-felt[data-phase="closing"] .felt-spotlight,
-.table-felt[data-phase="sudden"] .felt-spotlight {
-  opacity: 1;
-}
-
-.felt-lighting::after {
-  content: "";
-  position: absolute;
-  inset: -24px;
-  background-image:
-    radial-gradient(circle, rgba(255, 240, 200, 0.55) 0 1px, transparent 1.8px),
-    radial-gradient(circle, rgba(255, 240, 200, 0.35) 0 1px, transparent 1.8px),
-    radial-gradient(circle, rgba(255, 255, 255, 0.28) 0 1px, transparent 1.8px);
-  background-size: 170px 130px, 230px 180px, 120px 190px;
-  background-position: 20px 30px, 90px 70px, 140px 20px;
-  opacity: 0.32;
-  animation: dustDrift 16s ease-in-out infinite alternate;
-}
-
-@keyframes dustDrift {
-  from { transform: translate3d(-8px, -6px, 0); }
-  to { transform: translate3d(10px, 14px, 0); }
+  display: none;
 }
 
 .felt-flash {
   position: absolute;
   inset: 0;
   opacity: 0;
-  transition: opacity 550ms var(--ease-out);
-  background: radial-gradient(ellipse 60% 55% at 50% 45%, rgba(232, 185, 86, 0.5), transparent 65%);
+  transition: opacity 320ms var(--ease-out);
+  background: radial-gradient(ellipse 60% 55% at 50% 45%, rgba(232, 185, 86, 0.38), transparent 65%);
   pointer-events: none;
 }
 
@@ -470,27 +357,11 @@ button:disabled {
   gap: 8px;
   padding: 5px 14px;
   border-radius: 999px;
-  background: linear-gradient(180deg, rgba(38, 62, 48, 0.9), rgba(9, 24, 17, 0.88));
+  background: rgba(12, 30, 22, 0.9);
   border: 1px solid rgba(232, 185, 86, 0.42);
-  box-shadow: inset 0 1px 0 rgba(255, 230, 170, 0.22), inset 0 -6px 12px rgba(0, 0, 0, 0.35), 0 5px 14px rgba(0, 0, 0, 0.34);
   align-self: center;
   font-size: 0.78rem;
-  overflow: hidden;
-}
-
-.location-banner::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(105deg, transparent 35%, rgba(255, 235, 180, 0.13) 48%, transparent 62%);
-  transform: translateX(-110%);
-  animation: bannerSheen 5.5s ease-in-out infinite;
-  pointer-events: none;
-}
-
-@keyframes bannerSheen {
-  0%, 72% { transform: translateX(-110%); }
-  88%, 100% { transform: translateX(110%); }
+  contain: layout style;
 }
 
 .location-name {
@@ -518,9 +389,7 @@ button:disabled {
 
 .placard {
   position: relative;
-  background:
-    radial-gradient(120% 140% at 18% 0%, rgba(255, 220, 160, 0.09), transparent 48%),
-    linear-gradient(165deg, rgba(24, 48, 36, 0.92), var(--placard-bg) 58%, rgba(5, 15, 11, 0.94));
+  background: linear-gradient(165deg, rgba(24, 48, 36, 0.92), var(--placard-bg) 58%, rgba(5, 15, 11, 0.94));
   border: 1px solid var(--placard-border);
   border-radius: 12px;
   padding: 10px 14px;
@@ -529,10 +398,7 @@ button:disabled {
   flex-direction: column;
   gap: 6px;
   contain: layout style;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 226, 170, 0.16),
-    inset 0 -10px 20px rgba(0, 0, 0, 0.34),
-    0 8px 20px rgba(0, 0, 0, 0.38);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.34);
 }
 
 .placard > * {
@@ -541,22 +407,8 @@ button:disabled {
 }
 
 .placard.is-active {
-  border-color: rgba(229, 169, 59, 0.85);
-}
-
-.placard.is-active::after {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  pointer-events: none;
-  box-shadow: 0 0 0 1px rgba(229, 169, 59, 0.28), 0 0 26px rgba(229, 169, 59, 0.26);
-  animation: activeGlow 2.2s ease-in-out infinite;
-}
-
-@keyframes activeGlow {
-  0%, 100% { opacity: 0.45; }
-  50% { opacity: 1; }
+  border-color: rgba(229, 169, 59, 0.88);
+  box-shadow: 0 0 0 1px rgba(229, 169, 59, 0.28), 0 4px 14px rgba(0, 0, 0, 0.36);
 }
 
 .placard.is-winner {
@@ -641,16 +493,9 @@ button:disabled {
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  background: linear-gradient(180deg, rgba(110, 168, 254, 0.24), rgba(110, 168, 254, 0.1));
+  background: rgba(110, 168, 254, 0.18);
   color: #a9ccff;
-  border: 1px solid rgba(110, 168, 254, 0.4);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 6px rgba(0, 0, 0, 0.24);
-  animation: intentPulse 1.8s ease-in-out infinite;
-}
-
-@keyframes intentPulse {
-  0%, 100% { opacity: 0.86; }
-  50% { opacity: 1; }
+  border: 1px solid rgba(110, 168, 254, 0.45);
 }
 
 .intent-badge.is-attack {
@@ -848,24 +693,8 @@ button:disabled {
   width: 0%;
   border-radius: 999px;
   background: linear-gradient(180deg, #8df0bb, var(--badge-gain) 52%, #23855a);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 10px rgba(72, 209, 143, 0.28);
-  transition: width 420ms var(--ease-out);
+  transition: width 260ms var(--ease-out);
   overflow: hidden;
-}
-
-.progress-fill::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  width: 60%;
-  background: linear-gradient(105deg, transparent 15%, rgba(255, 255, 255, 0.36) 50%, transparent 85%);
-  will-change: transform;
-  animation: progressSheen 2.8s ease-in-out infinite;
-}
-
-@keyframes progressSheen {
-  0% { transform: translate3d(-120%, 0, 0); }
-  50%, 100% { transform: translate3d(260%, 0, 0); }
 }
 
 .progress-opp {
@@ -879,14 +708,7 @@ button:disabled {
   align-items: center;
   justify-content: flex-end;
   padding-right: 12px;
-  perspective: 700px;
-  transform-origin: 85% 50%;
-  animation: fanSway 7s ease-in-out infinite alternate;
-}
-
-@keyframes fanSway {
-  from { transform: rotate(-0.35deg); }
-  to { transform: rotate(0.35deg); }
+  contain: layout style;
 }
 
 .card-back {
@@ -894,19 +716,11 @@ button:disabled {
   width: 58px;
   height: 82px;
   border-radius: 7px;
-  background:
-    radial-gradient(120% 90% at 30% 18%, rgba(255, 226, 170, 0.18), transparent 46%),
-    linear-gradient(150deg, #33598a 0%, #1c3557 48%, #101f38 100%);
+  background: linear-gradient(150deg, #33598a 0%, #1c3557 48%, #101f38 100%);
   border: 2px solid #e0d2b6;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.42),
-    inset 0 -3px 7px rgba(0, 0, 0, 0.36),
-    inset 0 0 0 1px rgba(16, 31, 56, 0.65),
-    0 5px 12px rgba(0, 0, 0, 0.5),
-    0 1px 3px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.42);
   flex-shrink: 0;
   overflow: hidden;
-  transition: transform 280ms var(--ease-out), filter 200ms var(--ease-out);
 }
 
 .card-back::before {
@@ -961,7 +775,6 @@ button:disabled {
   width: 70px;
   height: 96px;
   flex-shrink: 0;
-  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.42));
 }
 
 .deck-pile .card-back {
@@ -1052,9 +865,8 @@ button:disabled {
   width: 104px;
   height: 110px;
   border-radius: 10px;
-  border: 2px dashed rgba(232, 185, 86, 0.34);
-  background: radial-gradient(ellipse at 50% 45%, rgba(255, 230, 170, 0.06), transparent 68%), rgba(0, 0, 0, 0.14);
-  box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.34), inset 0 -1px 0 rgba(255, 230, 170, 0.08);
+  border: 2px dashed rgba(232, 185, 86, 0.36);
+  background: rgba(0, 0, 0, 0.16);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1062,12 +874,6 @@ button:disabled {
   font-size: 0.76rem;
   font-weight: 600;
   color: var(--text-light-muted);
-  animation: slotPulse 2.6s ease-in-out infinite;
-}
-
-@keyframes slotPulse {
-  0%, 100% { opacity: 0.75; }
-  50% { opacity: 1; }
 }
 
 .play-ring {
@@ -1152,17 +958,10 @@ button:disabled {
 }
 
 .ap-pip.is-full {
-  background:
-    radial-gradient(circle at 50% 42%, #ffe9ad 0 3px, #e5a93b 3.5px 5px, transparent 5.5px),
-    repeating-conic-gradient(from 0deg, #f7c65c 0deg 18deg, #9a6a1d 18deg 45deg);
+  background: #e5a93b;
   opacity: 1;
-  transform: scale(1.06);
-  filter: drop-shadow(0 0 5px rgba(229, 169, 59, 0.55));
-  box-shadow:
-    inset 0 1px 2px rgba(255, 255, 255, 0.65),
-    inset 0 -2px 3px rgba(105, 63, 8, 0.45),
-    0 2px 6px rgba(0, 0, 0, 0.45),
-    0 0 8px rgba(229, 169, 59, 0.4);
+  transform: scale(1.04);
+  box-shadow: 0 0 6px rgba(229, 169, 59, 0.45);
 }
 
 .ap-text {
@@ -1232,18 +1031,6 @@ button:disabled {
   transition: transform 130ms var(--ease-out), opacity 130ms var(--ease-out);
 }
 
-.play-card::before {
-  content: "";
-  position: absolute;
-  inset: 1px;
-  z-index: 2;
-  border-radius: 9px;
-  pointer-events: none;
-  background: linear-gradient(118deg, transparent 32%, rgba(255, 255, 255, 0.5) 46%, rgba(255, 255, 255, 0.08) 56%, transparent 68%);
-  opacity: 0;
-  transition: opacity 160ms var(--ease-out);
-}
-
 .play-card-inner {
   position: relative;
   z-index: 1;
@@ -1255,13 +1042,7 @@ button:disabled {
   flex-direction: column;
   justify-content: space-between;
   gap: 4px;
-  background:
-    radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.42), transparent 52%),
-    linear-gradient(180deg, rgba(255, 252, 244, 0.36), rgba(226, 211, 182, 0.18));
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.55),
-    inset 0 0 16px rgba(120, 92, 48, 0.13),
-    inset 0 -8px 14px rgba(120, 92, 48, 0.07);
+  background: linear-gradient(180deg, rgba(255, 252, 244, 0.45), rgba(226, 211, 182, 0.2));
 }
 
 .play-card[data-category="boost"] .play-card-inner {
@@ -1558,8 +1339,7 @@ button:disabled {
 }
 
 .dialog-box::backdrop {
-  background: rgba(8, 6, 5, 0.68);
-  backdrop-filter: blur(4px) brightness(0.72);
+  background: rgba(8, 6, 5, 0.78);
 }
 
 .dialog-head {

@@ -89,9 +89,9 @@
   let intentCacheKey = '';
   let intentCacheValue = null;
   let historyCacheKey = '';
+  let prevHistoryCount = 0;
   let appliedLang = '';
   let flashTimer = null;
-  let spotRaf = null;
   let lastOppCount = -1;
   let lastPlayAt = 0;
 
@@ -270,33 +270,9 @@
 
   function animateScore(el, target) {
     if (!el) return;
-    const current = el._displayValue;
-    if (current === undefined || reducedMotion() || current === target || Math.abs(target - current) < 4) {
-      if (el._scoreRaf) cancelAnimationFrame(el._scoreRaf);
-      el._scoreRaf = null;
-      el._displayValue = target;
-      if (el.textContent !== String(target)) el.textContent = String(target);
-      return;
-    }
-    if (el._scoreRaf) cancelAnimationFrame(el._scoreRaf);
-    const start = current;
-    const startTime = performance.now();
-    const duration = 260;
-    const step = (now) => {
-      const t = Math.min(1, (now - startTime) / duration);
-      const eased = 1 - Math.pow(1 - t, 3);
-      const value = Math.round(start + (target - start) * eased);
-      el._displayValue = value;
-      el.textContent = String(value);
-      if (t < 1) {
-        el._scoreRaf = requestAnimationFrame(step);
-      } else {
-        el._scoreRaf = null;
-        el._displayValue = target;
-        el.textContent = String(target);
-      }
-    };
-    el._scoreRaf = requestAnimationFrame(step);
+    if (el._displayValue === target && el.textContent === String(target)) return;
+    el._displayValue = target;
+    el.textContent = String(target);
   }
 
   function spawnScoreFloats(entry) {
@@ -374,6 +350,7 @@
     intentCacheKey = '';
     intentCacheValue = null;
     historyCacheKey = '';
+    prevHistoryCount = 0;
     lastOppCount = -1;
     if (flashTimer) window.clearTimeout(flashTimer);
     if (els.tableFelt) {
@@ -844,22 +821,21 @@
     if (historyKey === historyCacheKey && els.historyList.children.length === expectedChildren) {
       return;
     }
+    const prevLang = historyCacheKey.split('|')[0];
     historyCacheKey = historyKey;
 
-    els.historyList.replaceChildren();
     if (count === 0) {
+      prevHistoryCount = 0;
       const empty = document.createElement('li');
       empty.className = 'history-empty';
       empty.textContent = tr.noPlaysYet;
-      els.historyList.appendChild(empty);
+      els.historyList.replaceChildren(empty);
       return;
     }
 
-    const historyEntries = state.history.slice(0, 24);
-    for (let entryIndex = 0; entryIndex < historyEntries.length; entryIndex++) {
-      const item = historyEntries[entryIndex];
+    const buildHistoryItem = (item, isNew) => {
       const li = document.createElement('li');
-      li.className = 'history-item' + (entryIndex === 0 && Date.now() - lastPlayAt < 950 ? ' is-new' : '');
+      li.className = 'history-item' + (isNew ? ' is-new' : '');
 
       const def = Cards.CARD_BY_ID[item.cardId];
       const name = def ? cardText(def).name : item.cardName;
@@ -875,8 +851,25 @@
       right.textContent = `${detailText(item.detail)} (${item.scoresAfter[0]}–${item.scoresAfter[1]})`;
 
       li.append(left, right);
-      els.historyList.appendChild(li);
+      return li;
+    };
+
+    if (prevLang === lang && prevHistoryCount > 0 && count === prevHistoryCount + 1 && first) {
+      prevHistoryCount = count;
+      els.historyList.prepend(buildHistoryItem(first, Date.now() - lastPlayAt < 950));
+      while (els.historyList.children.length > 24) {
+        els.historyList.lastElementChild.remove();
+      }
+      return;
     }
+
+    prevHistoryCount = count;
+    const frag = document.createDocumentFragment();
+    const historyEntries = state.history.slice(0, 24);
+    for (let entryIndex = 0; entryIndex < historyEntries.length; entryIndex++) {
+      frag.appendChild(buildHistoryItem(historyEntries[entryIndex], entryIndex === 0 && Date.now() - lastPlayAt < 950));
+    }
+    els.historyList.replaceChildren(frag);
   }
 
   function renderResultChart() {
@@ -1179,36 +1172,6 @@
   els.btnRedraw.addEventListener('click', handleRedraw);
   if (els.btnSnap) els.btnSnap.addEventListener('click', handleSnap);
   els.btnEndTurn.addEventListener('click', handleEndTurn);
-
-  if (els.tableFelt && els.feltSpotlight) {
-    let cachedFeltRect = null;
-    window.addEventListener('resize', () => {
-      cachedFeltRect = null;
-    }, { passive: true });
-    els.tableFelt.addEventListener(
-      'pointermove',
-      (event) => {
-        if (event.pointerType === 'touch' || spotRaf || reducedMotion()) return;
-        const clientX = event.clientX;
-        const clientY = event.clientY;
-        spotRaf = requestAnimationFrame(() => {
-          spotRaf = null;
-          const rect = cachedFeltRect || (cachedFeltRect = els.tableFelt.getBoundingClientRect());
-          if (!rect.width || !rect.height) return;
-          const dx = Math.round(clientX - (rect.left + rect.width * 0.5));
-          const dy = Math.round(clientY - (rect.top + rect.height * 0.42));
-          els.feltSpotlight.style.setProperty('--spot-dx', `${dx}px`);
-          els.feltSpotlight.style.setProperty('--spot-dy', `${dy}px`);
-        });
-      },
-      { passive: true }
-    );
-    els.tableFelt.addEventListener('pointerleave', () => {
-      cachedFeltRect = null;
-      els.feltSpotlight.style.setProperty('--spot-dx', '0px');
-      els.feltSpotlight.style.setProperty('--spot-dy', '0px');
-    });
-  }
 
   document.addEventListener('keydown', (e) => {
     if (els.modalRules.open || els.modalResult.open) return;
