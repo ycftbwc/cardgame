@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1a110b" />
   <title>OpDeck — Math Card Table</title>
   <link rel="stylesheet" href="styles.css" />
   <script defer src="src/cards.js"></script>
@@ -13,211 +14,156 @@
   <script defer src="src/ui.js"></script>
 </head>
 <body>
-  <div class="room-wrap">
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="i-boost" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7" /></symbol>
+    <symbol id="i-disrupt" viewBox="0 0 24 24"><path d="M12 5v14M5 12l7 7 7-7" /></symbol>
+    <symbol id="i-tactic" viewBox="0 0 24 24"><path d="M7 16l-4-4 4-4M17 8l4 4-4 4M3 12h18" /></symbol>
+    <symbol id="i-guard" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /></symbol>
+    <symbol id="i-trap" viewBox="0 0 24 24"><path d="M9 14l-4-4 4-4M5 10h11a4 4 0 0 1 0 8h-1" /></symbol>
+    <symbol id="i-aura" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5" /><path d="M12 2v3M12 19v3M5 5l2 2M17 17l2 2M2 12h3M19 12h3M5 19l2-2M17 7l2-2" /></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L5 14h6l-1 8 8-12h-6z" /></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" /><path d="M12 2v6M12 16v6M2 12h6M16 12h6" /></symbol>
+    <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z" /></symbol>
+    <symbol id="i-break" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM13 3l-3 7 4 3-3 8" /></symbol>
+    <symbol id="i-cards" viewBox="0 0 24 24"><rect x="3" y="6" width="11" height="15" rx="2" /><path d="M8 3h10a2 2 0 0 1 2 2v12" /></symbol>
+    <symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 22V4h13l-3 4 3 4H5" /></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z" /></symbol>
+  </svg>
+
+  <div class="app">
     <header class="topbar">
-      <div class="brand-group">
-        <span class="brand-mark" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="4" width="14" height="17" rx="2" />
-            <path d="M8 10h4M10 8v4M17 7l4 1v12a2 2 0 0 1-2 2h-9" />
-          </svg>
-        </span>
-        <h1 class="brand-title">OpDeck</h1>
-        <span id="turn-pill" class="meta-pill tabular">Turn 1</span>
+      <div class="brand">
+        <svg class="icon brand-mark" aria-hidden="true"><use href="#i-cards" /></svg>
+        <h1>OpDeck</h1>
+        <span id="turn-pill" class="pill num">Turn 1</span>
       </div>
-
-      <div class="topbar-controls">
-        <label class="select-wrap" for="lang-select">
-          <span class="sr-only">Language</span>
-          <select id="lang-select" aria-label="Language">
-            <option value="en">EN</option>
-            <option value="tr">TR</option>
-          </select>
-        </label>
-
-        <label class="select-wrap" for="mode-select">
-          <span class="sr-only">Game mode</span>
-          <select id="mode-select" aria-label="Game mode">
-            <option value="ai">vs Axiom AI</option>
-            <option value="local">2P Local</option>
-          </select>
-        </label>
-
-        <label class="select-wrap" for="target-select">
-          <span class="sr-only">Target score</span>
-          <select id="target-select" aria-label="Target score">
-            <option value="75">Goal: 75</option>
-            <option value="100" selected>Goal: 100</option>
-            <option value="150">Goal: 150</option>
-          </select>
-        </label>
-
-        <button id="btn-rules" type="button" class="btn-ghost">Rules</button>
-        <button id="btn-new-match" type="button" class="btn-secondary">New Deal</button>
+      <div class="settings">
+        <select id="lang-select" aria-label="Language">
+          <option value="en">EN</option>
+          <option value="tr">TR</option>
+        </select>
+        <select id="mode-select" aria-label="Game mode">
+          <option value="ai">vs Axiom AI</option>
+          <option value="local">2P Local</option>
+        </select>
+        <select id="target-select" aria-label="Goal">
+          <option value="75">Goal: 75</option>
+          <option value="100" selected>Goal: 100</option>
+          <option value="150">Goal: 150</option>
+        </select>
+      </div>
+      <div class="actions">
+        <button id="btn-log" type="button">Log</button>
+        <button id="btn-rules" type="button">Rules</button>
+        <button id="btn-new-match" type="button">New Deal</button>
       </div>
     </header>
 
-    <main class="table-rail">
-      <div class="table-felt">
-        <div class="felt-lighting" aria-hidden="true"><span class="felt-spotlight"></span><span class="felt-flash"></span></div>
-        <div id="location-banner" class="location-banner">
-          <span id="location-name" class="location-name">Classic Felt</span>
-          <span id="location-desc" class="location-desc">Standard rules</span>
-          <span id="bounty-pill" class="bounty-pill">Bounty Open</span>
-        </div>
-
-        <!-- Opponent Seat -->
-        <section class="seat seat-opp" aria-label="Opponent seat">
+    <main class="rail">
+      <div class="felt" id="felt">
+        <section class="row row-opp" aria-label="Opponent">
           <div id="panel-p1" class="placard">
-            <div class="placard-head">
-              <div class="player-id">
-                <span id="p1-name" class="player-name">Axiom</span>
-                <span id="p1-turn-badge" class="turn-tag" hidden>Thinking…</span>
-                <span id="p1-intent" class="intent-badge" hidden>Intent</span>
-              </div>
-              <div class="status-badges">
-                <span id="p1-skill" class="skill-badge" hidden>Adaptive</span>
-                <div id="p1-shields" class="shield-badge" hidden>
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  </svg>
-                  <span id="p1-shield-text" class="tabular">Shield ×1</span>
-                </div>
-                <span id="p1-trap" class="trap-badge" hidden>Trap</span>
-                <span id="p1-aura" class="aura-badge" hidden>Aura</span>
-                <span id="p1-empowered" class="empowered-badge" hidden>Overclock</span>
-                <span id="p1-exposed" class="exposed-badge" hidden>Exposed</span>
-                <span id="p1-decay" class="decay-badge" hidden>Decay</span>
-              </div>
+            <div class="who">
+              <span id="p1-name" class="name">Axiom</span>
+              <span id="p1-tag" class="tag" hidden></span>
+              <span id="p1-skill" class="tag tag-quiet" hidden></span>
             </div>
-            <div class="score-row">
-              <span class="score-display tabular" id="p1-score">0</span>
-              <span class="score-goal tabular" id="p1-goal">/ 100</span>
-              <span id="p1-preview" class="preview-pill tabular" hidden></span>
+            <div id="p1-badges" class="badges"></div>
+            <div class="score">
+              <span id="p1-preview" class="preview num" hidden></span>
+              <span id="p1-score" class="points num">0</span>
+              <span id="p1-goal" class="goal num">/ 100</span>
             </div>
-            <div class="progress-track" aria-hidden="true">
-              <div id="p1-progress" class="progress-fill progress-opp"></div>
-            </div>
+            <div class="track"><div id="p1-bar" class="bar bar-opp"></div></div>
+            <span id="p1-float" class="float num" aria-hidden="true"></span>
           </div>
-
-          <div id="opp-hand-fan" class="opp-hand-fan" aria-label="Opponent hand"></div>
-        </section>
-
-        <!-- Center Felt Arena -->
-        <section class="felt-center" aria-label="Card table center">
-          <div class="deck-pile" aria-hidden="true">
-            <div class="card-back deck-layer-2"></div>
-            <div class="card-back deck-layer-1"></div>
-            <div class="card-back deck-top">
-              <span class="deck-mark">OP</span>
-            </div>
-          </div>
-
-          <div class="play-mat">
-            <div id="played-slot" class="played-slot">
-              <div class="slot-empty">Play a card onto the felt</div>
-            </div>
-            <div id="last-equation" class="last-equation">
-              Hover any card to preview the math; click to play.
-            </div>
-          </div>
-
-          <div class="dealer-controls">
-            <div class="ap-cluster">
-              <span class="ap-label">Energy</span>
-              <div id="ap-pips" class="ap-pips" aria-hidden="true"></div>
-              <span id="ap-text" class="ap-text tabular">1 / 1 AP</span>
-            </div>
-            <div class="dealer-btns">
-              <button id="btn-redraw" type="button" class="btn-secondary" title="Discard and draw a fresh hand once per turn (R)">Redraw (1)</button>
-              <button id="btn-snap" type="button" class="btn-secondary">Snap! (+15 Goal, +1 EP)</button>
-              <button id="btn-end-turn" type="button" class="btn-primary">End Turn (E)</button>
-            </div>
+          <div class="fan" id="opp-hand-fan" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
           </div>
         </section>
 
-        <!-- Player Seat -->
-        <section class="seat seat-self" aria-label="Your seat">
-          <div id="panel-p0" class="placard is-active">
-            <div class="placard-head">
-              <div class="player-id">
-                <span id="p0-name" class="player-name">You</span>
-                <span id="p0-turn-badge" class="turn-tag">Your Turn</span>
-              </div>
-              <div class="status-badges">
-                <div id="p0-shields" class="shield-badge" hidden>
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  </svg>
-                  <span id="p0-shield-text" class="tabular">Shield ×1</span>
-                </div>
-                <span id="p0-trap" class="trap-badge" hidden>Trap</span>
-                <span id="p0-aura" class="aura-badge" hidden>Aura</span>
-                <span id="p0-empowered" class="empowered-badge" hidden>Overclock</span>
-                <span id="p0-exposed" class="exposed-badge" hidden>Exposed</span>
-                <span id="p0-decay" class="decay-badge" hidden>Decay</span>
-              </div>
-            </div>
-            <div class="score-row">
-              <span class="score-display tabular" id="p0-score">0</span>
-              <span class="score-goal tabular" id="p0-goal">/ 100</span>
-              <span id="p0-preview" class="preview-pill tabular" hidden></span>
-            </div>
-            <div class="progress-track" aria-hidden="true">
-              <div id="p0-progress" class="progress-fill"></div>
-            </div>
+        <section class="mat" id="mat" aria-label="Table">
+          <div class="mat-side">
+            <strong id="location-name"></strong>
+            <span id="location-desc"></span>
+            <span id="bounty-pill" class="bounty"></span>
           </div>
+          <div class="mat-center">
+            <div class="slot" id="played-slot">
+              <span id="slot-empty" class="slot-empty"></span>
+              <span id="slot-ring" class="slot-ring" aria-hidden="true"></span>
+            </div>
+            <div id="equation" class="equation num"></div>
+          </div>
+          <div class="mat-side mat-recent">
+            <strong id="recent-title"></strong>
+            <ol id="recent" class="num"><li></li><li></li><li></li><li></li></ol>
+          </div>
+        </section>
 
-          <div class="hand-area">
-            <div id="privacy-gate" class="privacy-gate" hidden>
-              <p id="privacy-label" class="privacy-label">Pass device to Player 2 before revealing cards.</p>
-              <button id="btn-reveal-hand" type="button" class="btn-primary">Reveal Hand</button>
+        <section class="row row-self" aria-label="Your seat">
+          <div id="panel-p0" class="placard">
+            <div class="who">
+              <span id="p0-name" class="name">You</span>
+              <span id="p0-tag" class="tag" hidden></span>
             </div>
-            <div id="hand-grid" class="hand-fan" role="list"></div>
+            <div id="p0-badges" class="badges"></div>
+            <div class="score">
+              <span id="p0-preview" class="preview num" hidden></span>
+              <span id="p0-score" class="points num">0</span>
+              <span id="p0-goal" class="goal num">/ 100</span>
+            </div>
+            <div class="track"><div id="p0-bar" class="bar"></div></div>
+            <span id="p0-float" class="float num" aria-hidden="true"></span>
           </div>
+          <div class="controls">
+            <div class="energy" id="energy">
+              <span id="ap-label"></span>
+              <span class="pips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+              <span id="ap-text" class="num"></span>
+            </div>
+            <button id="btn-redraw" type="button" data-key="R"></button>
+            <button id="btn-snap" type="button" data-key="S"></button>
+            <button id="btn-end-turn" type="button" class="primary" data-key="E"></button>
+          </div>
+        </section>
+
+        <section class="hand-area" aria-label="Hand">
+          <div id="privacy-gate" class="privacy-gate" hidden>
+            <p id="privacy-label"></p>
+            <button id="btn-reveal-hand" type="button" class="primary"></button>
+          </div>
+          <div id="hand-grid" class="hand"></div>
         </section>
       </div>
     </main>
 
-    <details class="log-drawer">
-      <summary class="log-summary">
-        <span id="log-title">Table Log</span>
-        <span id="log-count" class="log-count tabular">0 plays</span>
-      </summary>
-      <ol id="history-list" class="history-list"></ol>
-    </details>
-
     <div id="sr-announcer" class="sr-only" aria-live="polite"></div>
   </div>
 
-  <dialog id="modal-rules" class="dialog-box" aria-labelledby="rules-heading">
-    <div class="dialog-head">
-      <h2 id="rules-heading">Table Rules</h2>
-      <button id="btn-close-rules" type="button" class="btn-ghost">Close</button>
-    </div>
-    <div class="dialog-body">
-      <p id="rules-intro"></p>
-      <ul id="rules-list" class="rule-list"></ul>
-    </div>
+  <dialog id="modal-log" aria-labelledby="log-heading">
+    <header><h2 id="log-heading"></h2><button type="button" class="close"></button></header>
+    <ol id="history-list" class="history num"></ol>
   </dialog>
 
-  <dialog id="modal-result" class="dialog-box" aria-labelledby="result-heading">
-    <div class="dialog-head">
-      <h2 id="result-heading">Match Complete</h2>
-      <span id="result-badge" class="exact-badge" hidden>Exact Hit</span>
-    </div>
-    <div class="dialog-body">
-      <p id="result-summary" class="result-summary"></p>
-      <div id="result-metrics" class="result-metrics"></div>
-      <div class="chart-wrap">
-        <div id="chart-caption" class="chart-caption">Score Progression</div>
-        <svg id="result-chart" class="result-chart" viewBox="0 0 360 120" role="img" aria-label="Score progression chart"></svg>
-      </div>
-    </div>
-    <div class="dialog-foot">
-      <button id="btn-result-close" type="button" class="btn-ghost">Inspect Table</button>
-      <button id="btn-play-again" type="button" class="btn-primary">Deal Again</button>
-    </div>
+  <dialog id="modal-rules" aria-labelledby="rules-heading">
+    <header><h2 id="rules-heading"></h2><button type="button" class="close" id="btn-close-rules"></button></header>
+    <p id="rules-intro"></p>
+    <ul id="rules-list"></ul>
+  </dialog>
+
+  <dialog id="modal-result" aria-labelledby="result-heading">
+    <header><h2 id="result-heading"></h2><span id="result-badge" class="tag" hidden></span></header>
+    <p id="result-summary"></p>
+    <div id="result-metrics" class="metrics num"></div>
+    <figure>
+      <figcaption id="chart-caption"></figcaption>
+      <svg id="result-chart" viewBox="0 0 360 120" role="img" aria-labelledby="chart-caption"></svg>
+    </figure>
+    <footer>
+      <button id="btn-result-close" type="button"></button>
+      <button id="btn-play-again" type="button" class="primary"></button>
+    </footer>
   </dialog>
 </body>
 </html>

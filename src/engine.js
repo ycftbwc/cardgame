@@ -11,61 +11,37 @@
     maxHandSize: 7,
   };
 
-  const LOCATIONS = [
-    'classic',
-    'fast_chain',
-    'tens_bonus',
-    'generous_guard',
-    'blood_moon',
-    'surge_felt',
-  ];
+  const LOCATIONS = ['classic', 'fast_chain', 'tens_bonus', 'generous_guard', 'blood_moon', 'surge_felt'];
+  const SNAP_GOAL = 15;
+  const BOUNTY = 4;
 
-  function makePlayerState(id, name, isAi, config) {
+  function makePlayerState(id, isAi, config) {
     return {
       id,
-      name,
       isAi,
       score: 0,
       shields: 0,
-      trap: false,
-      aura: null,
+      trap: null, // null | 'mirror' | 'spike'
+      aura: null, // null | { type, turns }
       empowered: false,
       exposed: 0,
       decay: 0,
-      maxAp: (config && config.startingAp) || 2,
+      maxAp: config.startingAp,
       nextTurnApMod: 0,
-      handTargetSize: (config && config.handTargetSize) || 5,
+      handTargetSize: config.handTargetSize,
       snapped: false,
       hand: [],
       recentCardIds: [],
-      cardsPlayed: 0,
     };
   }
 
   let uidCounter = 1;
-  function instantiateCard(cardDef) {
-    return {
-      uid: `c${uidCounter++}`,
-      id: cardDef.id,
-      name: cardDef.name,
-      symbol: cardDef.symbol,
-      cost: cardDef.cost,
-      category: cardDef.category,
-      targetMode: cardDef.targetMode,
-      formula: cardDef.formula,
-    };
-  }
 
   function drawCards(state, playerIndex, count) {
-    const { CARD_BY_ID } = OpDeck.Cards;
-    const { drawCardForActor } = OpDeck.Director;
     const actor = state.players[playerIndex];
     const opp = state.players[1 - playerIndex];
-    const drawn = [];
-
-    for (let i = 0; i < count; i++) {
-      if (actor.hand.length >= state.config.maxHandSize) break;
-      const def = drawCardForActor({
+    for (let i = 0; i < count && actor.hand.length < state.config.maxHandSize; i++) {
+      const def = OpDeck.Director.drawCardForActor({
         actor,
         opp,
         turnCount: state.turn,
@@ -74,12 +50,9 @@
         rng: state.rng,
         telemetry: state.telemetry,
       });
-      const inst = instantiateCard(def);
-      actor.hand.push(inst);
+      actor.hand.push({ uid: `c${uidCounter++}`, id: def.id, cost: def.cost, category: def.category });
       actor.recentCardIds = [...actor.recentCardIds.slice(-3), def.id];
-      drawn.push(inst);
     }
-    return drawn;
   }
 
   function createMatch(options = {}) {
@@ -90,31 +63,22 @@
         : (Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0;
     const rng = OpDeck.Director.createRng(seed);
 
-    const p1 = makePlayerState('p1', config.mode === 'local' ? 'Player 1' : 'You', false, config);
-    const p2 = makePlayerState(
-      'p2',
-      config.mode === 'local' ? 'Player 2' : 'Axiom',
-      config.mode === 'ai',
-      config
-    );
-
-    const location = options.location || LOCATIONS[Math.floor(rng() * LOCATIONS.length)];
-
     const state = {
       seed,
       rng,
       config,
-      location,
+      location: options.location || LOCATIONS[Math.floor(rng() * LOCATIONS.length)],
       turn: 1,
       activeIndex: 0,
-      ap: 1, // Opening Turn 1 starts at 1 AP to balance first-mover tempo; 2 AP thereafter
+      ap: 1, // the opener gets 1 EP to offset going first
       turnMaxAp: 1,
       cardsPlayedThisTurn: 0,
       categoriesPlayedThisTurn: [],
       resonanceTriggeredThisTurn: false,
       bountyClaimed: false,
       redrawsLeft: 1,
-      players: [p1, p2],
+      players: [makePlayerState('p1', false, config), makePlayerState('p2', config.mode === 'ai', config)],
+      intent: null, // the AI's announced next card, see ai.js
       peakScore: 0,
       stagnantTurns: 0,
       suddenDeath: false,
@@ -124,10 +88,7 @@
       scoreTimeline: [{ turn: 0, p1: 0, p2: 0 }],
       leadChanges: 0,
       lastLeader: null,
-      telemetry: {
-        comebackAssists: 0,
-        stallBreaks: 0,
-      },
+      telemetry: { comebackAssists: 0, stallBreaks: 0 },
     };
 
     drawCards(state, 0, config.handTargetSize);
@@ -135,308 +96,219 @@
     return state;
   }
 
-  function resolveTargetsForCard(cardDef) {
-    if (cardDef.targetMode === 'dual') return ['self', 'opp'];
-    if (cardDef.targetMode === 'self') return ['self'];
-    if (cardDef.targetMode === 'opp') return ['opp'];
-    return ['board'];
+  /** Null when the card can be played now, otherwise a reason key (see i18n `reasons`). */
+  function blockReason(state, playerIndex, cardUid) {
+    if (state.winnerIndex !== null) return 'matchOver';
+    if (state.activeIndex !== playerIndex) return 'notYourTurn';
+    const actor = state.players[playerIndex];
+    const inst = actor.hand.find((c) => c.uid === cardUid);
+    if (!inst) return 'notInHand';
+    if (state.ap < inst.cost) return 'needAp';
+    const def = OpDeck.Cards.CARD_BY_ID[inst.id];
+    return def.blocked ? def.blocked(actor, state.players[1 - playerIndex]) : null;
   }
 
-  function getPlayPreview(state, playerIndex, cardUid, chosenTarget) {
-    const { CARD_BY_ID } = OpDeck.Cards;
-    const actor = state.players[playerIndex];
-    const opp = state.players[1 - playerIndex];
-    const cardInst = actor.hand.find((c) => c.uid === cardUid);
-    if (!cardInst) return { ok: false, reason: 'Card not in hand' };
-    if (state.winnerIndex !== null) return { ok: false, reason: 'Match already finished' };
-    if (state.activeIndex !== playerIndex) return { ok: false, reason: 'Not your turn' };
-    if (state.ap < cardInst.cost) return { ok: false, reason: `Needs ${cardInst.cost} AP` };
-
-    const def = CARD_BY_ID[cardInst.id];
-    const validTargets = resolveTargetsForCard(def);
-    const target = chosenTarget || validTargets[0];
-    if (!validTargets.includes(target)) {
-      return { ok: false, reason: 'Invalid target' };
-    }
-
-    const check = def.canPlay(actor, opp, target);
-    if (!check.ok) return check;
-
-    const preview = def.preview(actor, opp, target);
-    // Apply live modifiers (Overclock, Exposed, Blood Moon) to preview so hover matches playCard
-    const effective = { ...preview };
-    if (effective.self !== null && effective.self !== undefined && actor.empowered && def.id !== 'empower') {
-      const gain = effective.self - actor.score;
-      if (gain > 0) {
-        effective.self = actor.score + Math.ceil(gain * 1.5);
-      }
-    }
-    if (effective.opp !== null && effective.opp !== undefined && def.category === 'disrupt') {
-      let extraDmg = 0;
-      if (state.location === 'blood_moon') extraDmg += 2;
-      if (actor.empowered) {
-        const baseLoss = Math.max(0, opp.score - effective.opp);
-        extraDmg += Math.floor(baseLoss * 0.5);
-      }
-      if (opp.exposed > 0) {
-        const curLoss = Math.max(0, opp.score - effective.opp) + extraDmg;
-        extraDmg += Math.floor(curLoss * 0.5);
-      }
-      if (extraDmg > 0) {
-        const rawNext = Math.max(0, effective.opp - extraDmg);
-        if (effective.shatterDefenses) {
-          effective.opp = rawNext;
-        } else {
-          const shieldCount = opp.shields || 0;
-          if (shieldCount > 0) {
-            const totalRawLoss = Math.max(0, opp.score - rawNext);
-            effective.opp = Math.max(0, opp.score - Math.floor(totalRawLoss / 2));
-            effective.blockedByShield = true;
-          } else {
-            effective.opp = rawNext;
-          }
-        }
-      }
-    }
-
-    return {
-      ok: true,
-      card: def,
-      target,
-      preview: effective,
-    };
+  function hasPlayableCard(state, playerIndex) {
+    return state.players[playerIndex].hand.some((c) => blockReason(state, playerIndex, c.uid) === null);
   }
 
   function checkVictory(state) {
-    const p1 = state.players[0].score;
-    const p2 = state.players[1].score;
+    const [p1, p2] = state.players.map((p) => p.score);
     const target = state.config.targetScore;
-
-    if (p1 < target && p2 < target) return;
-
-    if (p1 >= target && p2 >= target) {
-      if (p1 === p2) {
-        state.suddenDeath = true;
-        return;
-      }
-      state.winnerIndex = p1 > p2 ? 0 : 1;
-      state.exactHit = state.players[state.winnerIndex].score === target;
+    if (p1 < target && p2 < target) {
+      state.suddenDeath = false;
       return;
     }
-
-    state.winnerIndex = p1 >= target ? 0 : 1;
+    if (p1 === p2) {
+      state.suddenDeath = true;
+      return;
+    }
+    state.winnerIndex = p1 > p2 ? 0 : 1;
     state.exactHit = state.players[state.winnerIndex].score === target;
   }
 
   function updateLeaderTracking(state) {
-    const p1 = state.players[0].score;
-    const p2 = state.players[1].score;
-    const leader = p1 === p2 ? null : p1 > p2 ? 0 : 1;
-    if (leader !== null && state.lastLeader !== null && leader !== state.lastLeader) {
-      state.leadChanges += 1;
-    }
-    if (leader !== null) {
-      state.lastLeader = leader;
-    }
+    const [p1, p2] = state.players.map((p) => p.score);
+    if (p1 === p2) return;
+    const leader = p1 > p2 ? 0 : 1;
+    if (state.lastLeader !== null && leader !== state.lastLeader) state.leadChanges += 1;
+    state.lastLeader = leader;
   }
 
-  function playCard(state, playerIndex, cardUid, chosenTarget) {
-    const res = getPlayPreview(state, playerIndex, cardUid, chosenTarget);
-    if (!res.ok) return res;
-
+  /**
+   * The single implementation of "what happens when this card is played". Real plays, hover
+   * previews and AI lookahead all go through here, so they can never disagree.
+   * On a simulated state (state.sim) nothing touches the RNG; draws are only counted.
+   */
+  function resolvePlay(state, playerIndex, cardUid) {
     const actor = state.players[playerIndex];
     const opp = state.players[1 - playerIndex];
-    const { card, target, preview } = res;
-
+    const inst = actor.hand.find((c) => c.uid === cardUid);
+    const def = OpDeck.Cards.CARD_BY_ID[inst.id];
+    const isAttack = def.category === 'disrupt';
+    const raw = def.play(actor, opp);
     const beforeSelf = actor.score;
     const beforeOpp = opp.score;
+    const extras = [];
+    const bonus = (k, v) => {
+      actor.score = Math.max(0, actor.score + v);
+      extras.push({ k, v });
+    };
 
-    state.ap -= card.cost;
+    state.ap -= inst.cost;
     state.cardsPlayedThisTurn += 1;
     actor.hand = actor.hand.filter((c) => c.uid !== cardUid);
-    actor.cardsPlayed += 1;
-    const extras = [];
 
-    // Apply base preview changes
-    if (preview.self !== null && preview.self !== undefined) {
-      actor.score = Math.max(0, preview.self);
+    const overclocked = actor.empowered && !raw.empower;
+
+    if (raw.self !== undefined) {
+      const gain = raw.self - actor.score;
+      actor.score = Math.max(0, raw.self);
+      if (overclocked && gain > 0) bonus('overclock', Math.ceil(gain * 0.5));
     }
-    if (preview.opp !== null && preview.opp !== undefined) {
-      opp.score = Math.max(0, preview.opp);
+
+    if (raw.opp !== undefined && raw.opp < opp.score) {
+      let loss = opp.score - raw.opp;
+      if (isAttack) {
+        const amplify = (k, v) => {
+          if (v <= 0) return;
+          loss += v;
+          extras.push({ k, v: -v });
+        };
+        if (overclocked) amplify('overclock', Math.floor(loss * 0.5));
+        if (state.location === 'blood_moon') amplify('highStakes', 2);
+        if (opp.exposed > 0) amplify('exposed', Math.floor(loss * 0.5));
+      }
+      if (opp.shields > 0 && !raw.shatter && !raw.pierce) {
+        const kept = Math.ceil(loss / 2);
+        loss -= kept;
+        opp.shields -= 1;
+        extras.push({ k: 'shield', v: kept });
+      }
+      opp.score = Math.max(0, opp.score - loss);
+    } else if (raw.opp !== undefined) {
+      opp.score = raw.opp;
     }
-    if (preview.shatterDefenses) {
-      opp.shields = 0;
-      opp.trap = false;
-    } else if (preview.blockedByShield && opp.shields > 0) {
-      opp.shields -= 1;
-    }
-    if (preview.grantShield) {
-      actor.shields = Math.min(2, actor.shields + preview.grantShield);
-    }
-    if (preview.setTrap) {
-      actor.trap = preview.setTrap;
-    }
-    if (preview.setAura) {
-      actor.aura = { ...preview.setAura };
-    }
-    if (preview.setEmpowered) {
-      actor.empowered = true;
-    } else if (actor.empowered && card.id !== 'empower' && (preview.self !== null || preview.opp !== null)) {
-      actor.empowered = false;
-      extras.push('Overclock');
-    }
-    if (preview.applyExposed) {
-      opp.exposed = Math.max(opp.exposed, preview.applyExposed);
-    }
-    if (preview.applyDecay) {
-      opp.decay = Math.max(opp.decay, preview.applyDecay);
-    }
-    if (preview.cleanseSelf) {
+
+    // Effects
+    if (overclocked) actor.empowered = false;
+    if (raw.empower) actor.empowered = true;
+    if (raw.shield) actor.shields = Math.min(2, actor.shields + raw.shield);
+    if (raw.trap) actor.trap = raw.trap;
+    if (raw.aura) actor.aura = { type: raw.aura, turns: 3 };
+    if (raw.expose) opp.exposed = Math.max(opp.exposed, raw.expose);
+    if (raw.decay) opp.decay = Math.max(opp.decay, raw.decay);
+    if (raw.cleanse) {
       actor.decay = 0;
       actor.exposed = 0;
     }
-    if (preview.grantAp) {
-      state.ap += preview.grantAp;
+    if (raw.ap) state.ap += raw.ap;
+    if (raw.maxAp) actor.maxAp = Math.min(3, actor.maxAp + raw.maxAp);
+    if (raw.handSize) actor.handTargetSize = Math.min(state.config.maxHandSize, actor.handTargetSize + raw.handSize);
+    if (raw.sapAp) opp.nextTurnApMod -= raw.sapAp;
+    if (raw.goal) state.config.targetScore = Math.max(35, Math.min(250, state.config.targetScore + raw.goal));
+    if (raw.discard && opp.hand.length > 0) {
+      const at = state.sim ? 0 : Math.floor(state.rng() * opp.hand.length);
+      opp.hand = opp.hand.filter((_, i) => i !== at);
     }
-    if (preview.grantMaxAp) {
-      actor.maxAp = Math.min(3, actor.maxAp + preview.grantMaxAp);
-    }
-    if (preview.grantHandSize) {
-      actor.handTargetSize = Math.min(state.config.maxHandSize, actor.handTargetSize + preview.grantHandSize);
-    }
-    if (preview.sapOppAp) {
-      opp.nextTurnApMod -= preview.sapOppAp;
-    }
-    if (preview.discardOpp && opp.hand.length > 0) {
-      const dropIdx = Math.floor(state.rng() * opp.hand.length);
-      opp.hand.splice(dropIdx, 1);
-    }
-    if (preview.targetDelta) {
-      state.config.targetScore = Math.max(35, Math.min(250, state.config.targetScore + preview.targetDelta));
-    }
-    if (preview.drawExtra) {
-      drawCards(state, playerIndex, preview.drawExtra);
+    if (raw.draw) {
+      if (state.sim) state.simDraws += raw.draw;
+      else drawCards(state, playerIndex, raw.draw);
     }
 
-    // Trigger Mirror Trap if actor attacked opponent with a disruptor
-    if (card.category === 'disrupt' && opp.trap === 'mirror' && opp.score < beforeOpp) {
-      const dmg = beforeOpp - opp.score;
-      const reflected = Math.max(1, Math.floor(dmg / 2));
-      actor.score = Math.max(0, actor.score - reflected);
-      opp.trap = false;
-      extras.push(`Trap -${reflected}`);
+    // Reactions from the other side
+    if (isAttack && opp.trap === 'mirror' && !raw.shatter && opp.score < beforeOpp) {
+      opp.trap = null;
+      bonus('mirror', -Math.max(1, Math.floor((beforeOpp - opp.score) / 2)));
     }
-
-    // Trigger Spike Trap if actor played a Boost while foe has Spike Trap
-    if (card.category === 'boost' && opp.trap === 'spike') {
-      actor.score = Math.max(0, actor.score - 6);
-      opp.trap = false;
-      extras.push('Spike -6');
+    if (def.category === 'boost' && opp.trap === 'spike') {
+      opp.trap = null;
+      bonus('spike', -6);
     }
-
-    // Trigger Thorns Aura if actor attacked opponent with a disruptor
-    if (card.category === 'disrupt' && opp.aura && opp.aura.type === 'thorns') {
-      actor.score = Math.max(0, actor.score - 3);
-      extras.push('Thorns -3');
+    if (raw.shatter) {
+      opp.shields = 0;
+      opp.trap = null;
     }
+    if (isAttack && opp.aura && opp.aura.type === 'thorns') bonus('thorns', -3);
 
-    // Trigger Siphon Aura when actor attacks
-    if (card.category === 'disrupt' && actor.aura && actor.aura.type === 'siphon') {
-      actor.score += 2;
-      extras.push('+2 Siphon');
-    }
-
-    // Trigger Momentum Aura on Boost cards
-    if (card.category === 'boost' && actor.aura && actor.aura.type === 'boost') {
-      actor.score += 2;
-      extras.push('+2 Aura');
-    }
-
-    // Table Rule: Bastion Felt (+2 on Guard or Trap)
-    if (state.location === 'generous_guard' && (card.category === 'guard' || card.category === 'trap')) {
-      actor.score += 2;
-      extras.push('+2 Bastion');
-    }
-
-    // Chain Bonus: 2nd card = +2 (+3 on Fast Felt), 3rd+ card = +4 Mega Chain
-    let chainBonus = 0;
-    if (state.cardsPlayedThisTurn === 2) {
-      chainBonus = state.location === 'fast_chain' ? 3 : 2;
-      actor.score += chainBonus;
-      extras.push(`+${chainBonus} Chain`);
-    } else if (state.cardsPlayedThisTurn >= 3) {
-      chainBonus = 4;
-      actor.score += chainBonus;
-      extras.push('+4 Mega Chain');
-    }
-
-    // Suit Resonance: 2 cards of same category in one turn grants +2 once
-    if (!state.resonanceTriggeredThisTurn && state.categoriesPlayedThisTurn.includes(card.category)) {
+    // Own bonuses
+    if (isAttack && actor.aura && actor.aura.type === 'siphon') bonus('siphon', 2);
+    if (def.category === 'boost' && actor.aura && actor.aura.type === 'boost') bonus('momentum', 2);
+    if (state.location === 'generous_guard' && (def.category === 'guard' || def.category === 'trap')) bonus('bastion', 2);
+    if (state.cardsPlayedThisTurn === 2) bonus('chain', state.location === 'fast_chain' ? 3 : 2);
+    else if (state.cardsPlayedThisTurn >= 3) bonus('megaChain', 4);
+    if (!state.resonanceTriggeredThisTurn && state.categoriesPlayedThisTurn.includes(def.category)) {
       state.resonanceTriggeredThisTurn = true;
-      actor.score += 2;
-      extras.push('+2 Resonance');
+      bonus('resonance', 2);
     }
-    state.categoriesPlayedThisTurn.push(card.category);
-
-    // Table Rule: Round-Number Felt (+2 if score ends in 0 and > 0)
-    if (state.location === 'tens_bonus' && actor.score > 0 && actor.score % 10 === 0) {
-      actor.score += 2;
-      extras.push('+2 Round-10');
-    }
-
-    // Halfway Bounty: first player to reach 50% of goal claims +4
+    state.categoriesPlayedThisTurn = [...state.categoriesPlayedThisTurn, def.category];
+    if (state.location === 'tens_bonus' && actor.score > 0 && actor.score % 10 === 0) bonus('round10', 2);
     if (!state.bountyClaimed && actor.score >= Math.ceil(state.config.targetScore * 0.5)) {
       state.bountyClaimed = true;
-      actor.score += 4;
-      extras.push('+4 Bounty');
+      bonus('bounty', BOUNTY);
     }
 
-    updateLeaderTracking(state);
     checkVictory(state);
 
-    const detailStr = extras.length > 0 ? `${preview.detail} (${extras.join(', ')})` : preview.detail;
-
-    const logEntry = {
+    return {
       turn: state.turn,
       actorIndex: playerIndex,
-      actorName: actor.name,
-      cardId: card.id,
-      cardName: card.name,
-      cardSymbol: card.symbol,
-      cost: card.cost,
-      category: card.category,
-      target,
-      detail: detailStr,
-      chainBonus,
+      cardId: def.id,
+      category: def.category,
+      eq: raw.eq,
+      extras,
+      goalDelta: raw.goal || 0,
       deltaSelf: actor.score - beforeSelf,
       deltaOpp: opp.score - beforeOpp,
-      scoresAfter: [state.players[0].score, state.players[1].score],
-      blockedByShield: Boolean(preview.blockedByShield),
+      scoresAfter: state.players.map((p) => p.score),
     };
-    state.history.unshift(logEntry);
+  }
 
-    return { ok: true, entry: logEntry };
+  function playCard(state, playerIndex, cardUid) {
+    const reasonKey = blockReason(state, playerIndex, cardUid);
+    if (reasonKey) return { ok: false, reasonKey };
+    const entry = resolvePlay(state, playerIndex, cardUid);
+    updateLeaderTracking(state);
+    state.history.unshift(entry);
+    return { ok: true, entry };
+  }
+
+  /** A disposable copy that resolvePlay may mutate freely. */
+  function simClone(state) {
+    return {
+      ...state,
+      sim: true,
+      simDraws: state.simDraws || 0,
+      config: { ...state.config },
+      players: state.players.map((p) => ({ ...p })), // hand/aura are replaced, never mutated, in a play
+    };
+  }
+
+  /** What would happen if this card were played: { ok, entry, state } without changing anything. */
+  function previewPlay(state, playerIndex, cardUid) {
+    const reasonKey = blockReason(state, playerIndex, cardUid);
+    if (reasonKey) return { ok: false, reasonKey };
+    const sim = simClone(state);
+    const entry = resolvePlay(sim, playerIndex, cardUid);
+    return { ok: true, entry, state: sim };
   }
 
   function snapMatch(state, playerIndex) {
-    if (state.winnerIndex !== null) return { ok: false, reason: 'Match finished' };
-    if (state.activeIndex !== playerIndex) return { ok: false, reason: 'Not your turn' };
+    if (state.winnerIndex !== null) return { ok: false, reasonKey: 'matchOver' };
+    if (state.activeIndex !== playerIndex) return { ok: false, reasonKey: 'notYourTurn' };
     const actor = state.players[playerIndex];
-    if (actor.snapped) return { ok: false, reason: 'Already snapped this match' };
+    if (actor.snapped) return { ok: false, reasonKey: 'alreadySnapped' };
     actor.snapped = true;
-    state.config.targetScore = Math.min(250, state.config.targetScore + 15);
+    state.config.targetScore = Math.min(250, state.config.targetScore + SNAP_GOAL);
     state.ap += 1;
-    state.turnMaxAp = Math.max(state.turnMaxAp || state.ap, state.ap);
-    updateLeaderTracking(state);
-    checkVictory(state);
-    return { ok: true, targetScore: state.config.targetScore, ap: state.ap };
+    state.turnMaxAp = Math.max(state.turnMaxAp, state.ap);
+    return { ok: true, targetScore: state.config.targetScore };
   }
 
   function redrawHand(state, playerIndex) {
-    if (state.winnerIndex !== null) return { ok: false, reason: 'Match finished' };
-    if (state.activeIndex !== playerIndex) return { ok: false, reason: 'Not your turn' };
-    if (state.redrawsLeft <= 0) return { ok: false, reason: 'No redraws left this turn' };
-
+    if (state.winnerIndex !== null) return { ok: false, reasonKey: 'matchOver' };
+    if (state.activeIndex !== playerIndex) return { ok: false, reasonKey: 'notYourTurn' };
+    if (state.redrawsLeft <= 0) return { ok: false, reasonKey: 'noRedraw' };
     const actor = state.players[playerIndex];
     const count = Math.max(1, actor.hand.length);
     actor.hand = [];
@@ -445,85 +317,85 @@
     return { ok: true, count };
   }
 
+  /** Passes the turn. `ticks` lists start-of-turn score changes so the UI can show them. */
   function endTurn(state) {
-    if (state.winnerIndex !== null) return { ok: false, reason: 'Match already finished' };
+    if (state.winnerIndex !== null) return { ok: false, reasonKey: 'matchOver' };
 
-    // Record timeline at end of full round (when P2 finishes) or every turn
-    const finishedPlayerIndex = state.activeIndex;
-    const nextIndex = 1 - finishedPlayerIndex;
-
-    if (finishedPlayerIndex === 1) {
-      const currentPeak = Math.max(state.players[0].score, state.players[1].score);
-      if (currentPeak > state.peakScore) {
-        state.peakScore = currentPeak;
+    if (state.activeIndex === 1) {
+      const peak = Math.max(state.players[0].score, state.players[1].score);
+      if (peak > state.peakScore) {
+        state.peakScore = peak;
         state.stagnantTurns = 0;
       } else {
         state.stagnantTurns += 1;
       }
-
-      state.scoreTimeline.push({
-        turn: state.turn,
-        p1: state.players[0].score,
-        p2: state.players[1].score,
-      });
-
+      state.scoreTimeline.push({ turn: state.turn, p1: state.players[0].score, p2: state.players[1].score });
       state.turn += 1;
 
-      // Dynamic Felt Shift: every 4 turns, rotate to a different table rule
-      if (state.turn > 1 && state.turn % 4 === 1) {
+      // Every 4 turns the table moves to a different rule
+      if (state.turn % 4 === 1) {
         const others = LOCATIONS.filter((l) => l !== state.location);
-        if (others.length > 0) {
-          state.location = others[Math.floor(state.rng() * others.length)];
-        }
+        state.location = others[Math.floor(state.rng() * others.length)];
       }
     }
 
+    const nextIndex = 1 - state.activeIndex;
+    const next = state.players[nextIndex];
     state.activeIndex = nextIndex;
-    const nextPlayer = state.players[nextIndex];
-    const baseAp = nextPlayer.maxAp + (nextPlayer.nextTurnApMod || 0);
-    nextPlayer.nextTurnApMod = 0;
-    const surgeBonus = state.location === 'surge_felt' && state.turn % 3 === 0 ? 1 : 0;
-    state.ap = Math.max(1, baseAp + surgeBonus);
+    state.ap = turnEnergy(state, nextIndex);
+    next.nextTurnApMod = 0;
     state.turnMaxAp = state.ap;
     state.cardsPlayedThisTurn = 0;
     state.categoriesPlayedThisTurn = [];
     state.resonanceTriggeredThisTurn = false;
     state.redrawsLeft = 1;
 
-    // Tick active Aura & status effects for the upcoming player
-    if (nextPlayer.decay > 0) {
-      nextPlayer.score = Math.max(0, nextPlayer.score - 3);
-      nextPlayer.decay -= 1;
+    const ticks = [];
+    if (next.decay > 0) {
+      const loss = Math.min(3, next.score);
+      next.score -= loss;
+      next.decay -= 1;
+      if (loss > 0) ticks.push({ player: nextIndex, k: 'decay', v: -loss });
     }
-    if (nextPlayer.exposed > 0) {
-      nextPlayer.exposed -= 1;
+    if (next.exposed > 0) next.exposed -= 1;
+    if (next.aura) {
+      if (next.aura.type === 'income') {
+        next.score += 3;
+        ticks.push({ player: nextIndex, k: 'income', v: 3 });
+      }
+      const turns = next.aura.turns - 1;
+      next.aura = turns > 0 ? { type: next.aura.type, turns } : null;
     }
-    if (nextPlayer.aura) {
-      if (nextPlayer.aura.type === 'income') {
-        nextPlayer.score += 3;
-        checkVictory(state);
-      }
-      nextPlayer.aura.turns -= 1;
-      if (nextPlayer.aura.turns <= 0) {
-        nextPlayer.aura = null;
-      }
+    if (ticks.length > 0) {
+      updateLeaderTracking(state);
+      checkVictory(state);
     }
 
-    // Refill next player's hand up to dynamic handTargetSize (minimum 1 fresh draw if below maxHandSize)
-    const needed = Math.max(1, nextPlayer.handTargetSize - nextPlayer.hand.length);
-    drawCards(state, nextIndex, needed);
+    if (state.winnerIndex === null) {
+      drawCards(state, nextIndex, Math.max(1, next.handTargetSize - next.hand.length));
+    }
+    return { ok: true, ticks };
+  }
 
-    return { ok: true, activeIndex: state.activeIndex, turn: state.turn };
+  /** Energy a player gets when their next turn starts. */
+  function turnEnergy(state, playerIndex) {
+    const p = state.players[playerIndex];
+    const surge = state.location === 'surge_felt' && state.turn % 3 === 0 ? 1 : 0;
+    return Math.max(1, p.maxAp + p.nextTurnApMod + surge);
   }
 
   OpDeck.Engine = {
     DEFAULT_CONFIG,
+    LOCATIONS,
     createMatch,
-    resolveTargetsForCard,
-    getPlayPreview,
+    blockReason,
+    hasPlayableCard,
+    previewPlay,
     playCard,
     snapMatch,
     redrawHand,
     endTurn,
+    simClone,
+    turnEnergy,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

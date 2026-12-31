@@ -2,1202 +2,718 @@
   'use strict';
 
   const { Cards, Engine, AI, I18n } = window.OpDeck;
+  const SVG = 'http://www.w3.org/2000/svg';
+  const $ = (id) => document.getElementById(id);
+  const pair = (suffix) => [$(`p0-${suffix}`), $(`p1-${suffix}`)];
 
-  let lang = I18n.detectLang();
-  function t() {
-    return I18n.STRINGS[lang] || I18n.STRINGS.en;
-  }
-
-  function cardText(card) {
-    if (lang === 'tr' && I18n.CARD_TR[card.id]) {
-      return I18n.CARD_TR[card.id];
-    }
-    return { name: card.name, formula: card.formula };
-  }
-
-  function detailText(detail) {
-    return I18n.localizeDetail(detail, lang);
-  }
-
-  function suitClass(category) {
-    return `suit-${category}`;
-  }
-
-  function makeSuitIcon(category) {
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('width', '12');
-    svg.setAttribute('height', '12');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('fill', 'none');
-    svg.setAttribute('stroke', 'currentColor');
-    svg.setAttribute('stroke-width', '2.5');
-    svg.setAttribute('stroke-linecap', 'round');
-    svg.setAttribute('stroke-linejoin', 'round');
-    svg.setAttribute('aria-hidden', 'true');
-
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    if (category === 'boost') {
-      path.setAttribute('d', 'M12 19V5M5 12l7-7 7 7');
-    } else if (category === 'disrupt') {
-      path.setAttribute('d', 'M12 5v14M5 12l7 7 7-7');
-    } else if (category === 'tactic') {
-      path.setAttribute('d', 'M7 16l-4-4 4-4M17 8l4 4-4 4M3 12h18');
-    } else if (category === 'trap') {
-      path.setAttribute('d', 'M9 14l-4-4 4-4M5 10h11a4 4 0 0 1 0 8h-1');
-    } else if (category === 'aura') {
-      path.setAttribute('d', 'M12 3v3M12 18v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M3 12h3M18 12h3');
-    } else {
-      path.setAttribute('d', 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z');
-    }
-    svg.appendChild(path);
-    return svg;
-  }
-
-  const SKILL_STORAGE_KEY = 'opdeck_skill_v1';
-
-  function loadSkillProfile() {
-    const fallback = { elo: 1500, games: 0, wins: 0, losses: 0 };
-    try {
-      const raw = window.localStorage && window.localStorage.getItem(SKILL_STORAGE_KEY);
-      if (!raw) return fallback;
-      const parsed = JSON.parse(raw);
-      const elo = Number(parsed && parsed.elo);
-      return {
-        elo: Number.isFinite(elo) ? Math.max(800, Math.min(2400, Math.round(elo))) : fallback.elo,
-        games: Math.max(0, Number(parsed && parsed.games) || 0),
-        wins: Math.max(0, Number(parsed && parsed.wins) || 0),
-        losses: Math.max(0, Number(parsed && parsed.losses) || 0),
-      };
-    } catch (_) {
-      return fallback;
-    }
-  }
-
-  let skillProfile = loadSkillProfile();
-
-  let state = Engine.createMatch({ mode: 'ai', targetScore: 100, profile: skillProfile });
-  let hoveredCardUid = null;
-  let lastPlayedCard = null;
-  let aiBusy = false;
-  let autoEndTimer = null;
-  let privacyPending = false;
-  let resultShown = false;
-  let handCacheKey = '';
-  let lastDealKey = '';
-  let matchSeq = 0;
-  let redrawSeq = 0;
-  let intentCacheKey = '';
-  let intentCacheValue = null;
-  let historyCacheKey = '';
-  let prevHistoryCount = 0;
-  let appliedLang = '';
-  let flashTimer = null;
-  let lastOppCount = -1;
-  let lastPlayAt = 0;
-
-  const els = {
-    langSelect: document.getElementById('lang-select'),
-    turnPill: document.getElementById('turn-pill'),
-    modeSelect: document.getElementById('mode-select'),
-    targetSelect: document.getElementById('target-select'),
-    btnRules: document.getElementById('btn-rules'),
-    btnNewMatch: document.getElementById('btn-new-match'),
-
-    locationName: document.getElementById('location-name'),
-    locationDesc: document.getElementById('location-desc'),
-    bountyPill: document.getElementById('bounty-pill'),
-
-    panels: [document.getElementById('panel-p0'), document.getElementById('panel-p1')],
-    names: [document.getElementById('p0-name'), document.getElementById('p1-name')],
-    turnBadges: [document.getElementById('p0-turn-badge'), document.getElementById('p1-turn-badge')],
-    p1Intent: document.getElementById('p1-intent'),
-    p1Skill: document.getElementById('p1-skill'),
-    shieldsWrap: [document.getElementById('p0-shields'), document.getElementById('p1-shields')],
-    shieldsText: [document.getElementById('p0-shield-text'), document.getElementById('p1-shield-text')],
-    traps: [document.getElementById('p0-trap'), document.getElementById('p1-trap')],
-    auras: [document.getElementById('p0-aura'), document.getElementById('p1-aura')],
-    empowered: [document.getElementById('p0-empowered'), document.getElementById('p1-empowered')],
-    exposed: [document.getElementById('p0-exposed'), document.getElementById('p1-exposed')],
-    decay: [document.getElementById('p0-decay'), document.getElementById('p1-decay')],
-    scores: [document.getElementById('p0-score'), document.getElementById('p1-score')],
-    goals: [document.getElementById('p0-goal'), document.getElementById('p1-goal')],
-    progress: [document.getElementById('p0-progress'), document.getElementById('p1-progress')],
-    previews: [document.getElementById('p0-preview'), document.getElementById('p1-preview')],
-
-    tableFelt: document.querySelector('.table-felt'),
-    feltSpotlight: document.querySelector('.felt-spotlight'),
-    playMat: document.querySelector('.play-mat'),
-    oppHandFan: document.getElementById('opp-hand-fan'),
-    playedSlot: document.getElementById('played-slot'),
-    lastEquation: document.getElementById('last-equation'),
-
-    apLabel: document.querySelector('.ap-label'),
-    apPips: document.getElementById('ap-pips'),
-    apText: document.getElementById('ap-text'),
-    btnRedraw: document.getElementById('btn-redraw'),
-    btnSnap: document.getElementById('btn-snap'),
-    btnEndTurn: document.getElementById('btn-end-turn'),
-
-    privacyGate: document.getElementById('privacy-gate'),
-    privacyLabel: document.getElementById('privacy-label'),
-    btnRevealHand: document.getElementById('btn-reveal-hand'),
-    handGrid: document.getElementById('hand-grid'),
-
-    logTitle: document.getElementById('log-title'),
-    logCount: document.getElementById('log-count'),
-    historyList: document.getElementById('history-list'),
-    srAnnouncer: document.getElementById('sr-announcer'),
-
-    modalRules: document.getElementById('modal-rules'),
-    rulesHeading: document.getElementById('rules-heading'),
-    rulesIntro: document.getElementById('rules-intro'),
-    rulesList: document.getElementById('rules-list'),
-    btnCloseRules: document.getElementById('btn-close-rules'),
-
-    modalResult: document.getElementById('modal-result'),
-    resultHeading: document.getElementById('result-heading'),
-    resultBadge: document.getElementById('result-badge'),
-    resultSummary: document.getElementById('result-summary'),
-    resultMetrics: document.getElementById('result-metrics'),
-    chartCaption: document.getElementById('chart-caption'),
-    resultChart: document.getElementById('result-chart'),
-    btnResultClose: document.getElementById('btn-result-close'),
-    btnPlayAgain: document.getElementById('btn-play-again'),
+  const ui = {
+    lang: $('lang-select'), mode: $('mode-select'), goal: $('target-select'),
+    turn: $('turn-pill'), felt: $('felt'),
+    panels: [$('panel-p0'), $('panel-p1')],
+    names: pair('name'), tags: pair('tag'), badges: pair('badges'), scores: pair('score'),
+    goals: pair('goal'), previews: pair('preview'), bars: pair('bar'), floats: pair('float'),
+    skill: $('p1-skill'), fan: [...$('opp-hand-fan').children],
+    locName: $('location-name'), locDesc: $('location-desc'), bounty: $('bounty-pill'),
+    slot: $('played-slot'), slotEmpty: $('slot-empty'), ring: $('slot-ring'), equation: $('equation'),
+    recentTitle: $('recent-title'), recent: [...$('recent').children],
+    apLabel: $('ap-label'), apText: $('ap-text'), pips: [...document.querySelectorAll('.pips i')],
+    redraw: $('btn-redraw'), snap: $('btn-snap'), end: $('btn-end-turn'),
+    gate: $('privacy-gate'), gateLabel: $('privacy-label'), reveal: $('btn-reveal-hand'), hand: $('hand-grid'),
+    sr: $('sr-announcer'),
+    logModal: $('modal-log'), history: $('history-list'), rulesModal: $('modal-rules'), resultModal: $('modal-result'),
   };
 
-  function playerDisplayName(idx) {
-    const tr = t();
-    if (state.config.mode === 'local') {
-      return idx === 0 ? tr.p1 : tr.p2;
-    }
-    return idx === 0 ? tr.you : tr.axiom;
-  }
+  // --- Small helpers ------------------------------------------------------------------------
 
-  function announce(msg) {
-    els.srAnnouncer.textContent = msg;
-  }
-
-  function setText(el, value) {
-    if (el && el.textContent !== value) el.textContent = value;
-  }
-
-  function setDataset(el, key, value) {
-    if (el && el.dataset[key] !== value) el.dataset[key] = value;
-  }
-
-  function auraKey(player) {
-    return player && player.aura ? `${player.aura.type}:${player.aura.turns}` : '';
-  }
-
-  function saveSkillProfile() {
-    try {
-      window.localStorage && window.localStorage.setItem(SKILL_STORAGE_KEY, JSON.stringify(skillProfile));
-    } catch (_) {}
-  }
-
-  function recordMatchResult(winnerIndex) {
-    if (state.config.mode !== 'ai' || winnerIndex === null || winnerIndex === undefined) return;
-    const humanWon = winnerIndex === 0;
-    const aiElo = 1600;
-    const expected = 1 / (1 + Math.pow(10, (aiElo - skillProfile.elo) / 400));
-    const delta = Math.round(24 * ((humanWon ? 1 : 0) - expected));
-    skillProfile.elo = Math.max(800, Math.min(2400, skillProfile.elo + delta));
-    skillProfile.games += 1;
-    if (humanWon) skillProfile.wins += 1;
-    else skillProfile.losses += 1;
-    saveSkillProfile();
-  }
-
-  function getIntentCached() {
-    const human = state.players[0];
-    const ai = state.players[1];
-    const key = [
-      state.turn,
-      state.config.startingAp,
-      state.config.targetScore,
-      state.location,
-      (state.config.profile && state.config.profile.elo) || '',
-      human.score, human.shields, human.trap || '', auraKey(human),
-      human.empowered ? 1 : 0, human.exposed, human.decay,
-      ai.score, ai.shields, ai.trap || '', auraKey(ai),
-      ai.empowered ? 1 : 0, ai.exposed, ai.decay,
-      ai.hand.map((c) => c.uid).join(','),
-    ].join('|');
-    if (key === intentCacheKey) return intentCacheValue;
-    intentCacheKey = key;
-    intentCacheValue = AI.peekIntent(state, 1);
-    return intentCacheValue;
-  }
-
-  function flashTable(category) {
-    if (!category || !els.tableFelt || reducedMotion()) return;
-    els.tableFelt.dataset.flash = category;
-    els.tableFelt.classList.remove('is-flashing');
-    requestAnimationFrame(() => {
-      if (els.tableFelt) els.tableFelt.classList.add('is-flashing');
-    });
-    if (flashTimer) window.clearTimeout(flashTimer);
-    flashTimer = window.setTimeout(() => {
-      els.tableFelt.classList.remove('is-flashing');
-      els.tableFelt.dataset.flash = '';
-    }, 650);
-  }
-
-  function reducedMotion() {
-    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  }
-
-  function formatDelta(delta) {
-    if (delta > 0) return `+${delta}`;
-    if (delta < 0) return `${delta}`;
-    return '±0';
-  }
-
-  function clearAutoEndTimer() {
-    if (autoEndTimer !== null) {
-      clearTimeout(autoEndTimer);
-      autoEndTimer = null;
+  // DOM writes are skipped when the value is unchanged; the last value is kept on the node
+  // so nothing has to be read back from the document.
+  function text(el, value) {
+    if (el._text !== value) {
+      el._text = value;
+      el.textContent = value;
     }
   }
+  function attr(el, name, value) {
+    const cache = el._attrs || (el._attrs = {});
+    if (cache[name] === value) return;
+    cache[name] = value;
+    if (value === null) el.removeAttribute(name);
+    else el.setAttribute(name, value);
+  }
+  const show = (el, visible) => attr(el, 'hidden', visible ? null : '');
+  const flag = (el, cls, on) => {
+    const cache = el._flags || (el._flags = {});
+    if (cache[cls] !== on) {
+      cache[cls] = on;
+      el.classList.toggle(cls, on);
+    }
+  };
 
-  function restartCssAnimation(el, className) {
-    if (!el || reducedMotion()) return;
-    el.classList.remove(className);
-    requestAnimationFrame(() => {
-      if (el) el.classList.add(className);
-    });
+  const hoverQuery = window.matchMedia('(hover: hover)');
+  const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  /** One-shot animation. Only transform/opacity keyframes, so the compositor runs it alone. */
+  function animate(el, frames, duration, delay = 0) {
+    if (motionQuery.matches) return;
+    if (el._anim) el._anim.cancel();
+    el._anim = el.animate(frames, { duration, delay, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' });
   }
 
-  function animateScore(el, target) {
-    if (!el) return;
-    if (el._displayValue === target && el.textContent === String(target)) return;
-    el._displayValue = target;
-    el.textContent = String(target);
+  // Every delayed game step goes through later(), so a new match can cancel all of them.
+  const timers = new Set();
+  function later(ms, fn) {
+    const id = setTimeout(() => {
+      timers.delete(id);
+      fn();
+    }, motionQuery.matches ? Math.min(ms, 120) : ms);
+    timers.add(id);
+  }
+  function cancelTimers() {
+    timers.forEach(clearTimeout);
+    timers.clear();
   }
 
-  function spawnScoreFloats(entry) {
-    if (!entry || reducedMotion()) return;
-    for (let i = 0; i < 2; i++) {
-      const delta = i === entry.actorIndex ? entry.deltaSelf : entry.deltaOpp;
-      if (!delta) continue;
-      const floater = document.createElement('span');
-      floater.className = 'score-float tabular' + (delta > 0 ? ' is-gain' : ' is-loss');
-      floater.setAttribute('aria-hidden', 'true');
-      floater.textContent = formatDelta(delta);
-      const stacked = els.panels[i].querySelectorAll('.score-float').length;
-      floater.style.top = `${34 + stacked * 20}px`;
-      els.panels[i].appendChild(floater);
-      window.setTimeout(() => floater.remove(), 1180);
-      if (Math.abs(delta) >= 12) {
-        const scoreEl = els.scores[i];
-        scoreEl.classList.add('is-shaken');
-        window.setTimeout(() => scoreEl.classList.remove('is-shaken'), 360);
-      }
-    }
-  }
-
-  function applyStaticTranslations() {
-    if (appliedLang === lang) return;
-    appliedLang = lang;
-    const tr = t();
-    document.documentElement.lang = lang;
-    document.title = tr.appTitle;
-    els.langSelect.value = lang;
-
-    els.modeSelect.options[0].textContent = tr.modeAi;
-    els.modeSelect.options[1].textContent = tr.modeLocal;
-    els.targetSelect.options[0].textContent = tr.goalOption(75);
-    els.targetSelect.options[1].textContent = tr.goalOption(100);
-    els.targetSelect.options[2].textContent = tr.goalOption(150);
-
-    setText(els.btnRules, tr.rulesBtn);
-    setText(els.btnNewMatch, tr.newDealBtn);
-    setText(els.apLabel, tr.energy);
-    setText(els.btnEndTurn, tr.endTurnBtn);
-    setText(els.btnRevealHand, tr.revealHand);
-    setText(els.logTitle, tr.tableLog);
-    els.btnRedraw.title = tr.redrawTitle || '';
-
-    setText(els.rulesHeading, tr.rulesHeading);
-    setText(els.btnCloseRules, tr.closeBtn);
-    setText(els.rulesIntro, tr.rulesIntro);
-    els.rulesList.replaceChildren();
-    for (const item of tr.rulesItems) {
-      const li = document.createElement('li');
-      li.textContent = item;
-      els.rulesList.appendChild(li);
-    }
-
-    setText(els.resultBadge, tr.exactBadge);
-    setText(els.chartCaption, tr.chartCaption);
-    setText(els.btnResultClose, tr.inspectBtn);
-    setText(els.btnPlayAgain, tr.dealAgainBtn);
-  }
-
-  function startNewMatch() {
-    clearAutoEndTimer();
-    const mode = els.modeSelect.value;
-    const targetScore = Number(els.targetSelect.value) || 100;
-    aiBusy = false;
-    hoveredCardUid = null;
-    lastPlayedCard = null;
-    privacyPending = false;
-    resultShown = false;
-    matchSeq += 1;
-    redrawSeq = 0;
-    handCacheKey = '';
-    lastDealKey = '';
-    intentCacheKey = '';
-    intentCacheValue = null;
-    historyCacheKey = '';
-    prevHistoryCount = 0;
-    lastOppCount = -1;
-    if (flashTimer) window.clearTimeout(flashTimer);
-    if (els.tableFelt) {
-      els.tableFelt.classList.remove('is-flashing');
-      els.tableFelt.dataset.flash = '';
-    }
-    document.querySelectorAll('.score-float').forEach((el) => el.remove());
-    for (const scoreEl of els.scores) {
-      if (scoreEl._scoreRaf) cancelAnimationFrame(scoreEl._scoreRaf);
-      scoreEl._scoreRaf = null;
-      scoreEl._displayValue = 0;
-      scoreEl.textContent = '0';
-      scoreEl.classList.remove('is-counting', 'is-shaken');
-    }
-    if (els.modalResult.open) els.modalResult.close();
-    state = Engine.createMatch({ mode, targetScore, profile: mode === 'ai' ? skillProfile : undefined });
-    render();
-  }
-
-  function renderPreviewBadge(el, beforeScore, nextScore) {
-    if (nextScore === null || nextScore === undefined) {
-      el.hidden = true;
-      return;
-    }
-    const delta = nextScore - beforeScore;
-    el.hidden = false;
-    setText(el, `→ ${nextScore} (${formatDelta(delta)})`);
-    const nextClass = 'preview-pill tabular' + (delta > 0 ? ' is-gain' : delta < 0 ? ' is-loss' : '');
-    if (el.className !== nextClass) el.className = nextClass;
-  }
-
-  function updateHoverPreviews() {
-    const active = state.activeIndex;
-    const panelPreviews = [null, null];
-
-    if (hoveredCardUid && !aiBusy && !privacyPending && state.winnerIndex === null) {
-      const actor = state.players[active];
-      const card = actor.hand.find((c) => c.uid === hoveredCardUid);
-      if (card) {
-        const def = Cards.CARD_BY_ID[card.id];
-        const res = Engine.getPlayPreview(state, active, card.uid, def.targetMode);
-        if (res.ok) {
-          if (res.preview.self !== null && res.preview.self !== undefined) {
-            panelPreviews[active] = res.preview.self;
-          }
-          if (res.preview.opp !== null && res.preview.opp !== undefined) {
-            panelPreviews[1 - active] = res.preview.opp;
-          }
-        }
-      }
-    }
-
-    for (let i = 0; i < 2; i++) {
-      renderPreviewBadge(els.previews[i], state.players[i].score, panelPreviews[i]);
-    }
-  }
-
-  function renderPanels() {
-    const tr = t();
-    const target = state.config.targetScore;
-    const active = state.activeIndex;
-
-    const loc = tr.locations[state.location] || tr.locations.classic;
-    setText(els.locationName, `${tr.locationPrefix}: ${loc.name}`);
-    setText(els.locationDesc, loc.desc);
-    if (els.bountyPill) {
-      setText(els.bountyPill, state.bountyClaimed ? tr.bountyClaimedTag : tr.bountyTag);
-      els.bountyPill.classList.toggle('is-claimed', !!state.bountyClaimed);
-    }
-
-    for (let i = 0; i < 2; i++) {
-      const p = state.players[i];
-      setText(els.names[i], playerDisplayName(i));
-      animateScore(els.scores[i], p.score);
-      setText(els.goals[i], `/ ${target}`);
-
-      const pct = Math.min(100, Math.round((p.score / target) * 100));
-      const widthText = `${pct}%`;
-      if (els.progress[i].style.width !== widthText) els.progress[i].style.width = widthText;
-
-      if (p.shields > 0) {
-        els.shieldsWrap[i].hidden = false;
-        setText(els.shieldsText[i], tr.shieldText(p.shields));
-      } else {
-        els.shieldsWrap[i].hidden = true;
-      }
-
-      if (p.trap) {
-        els.traps[i].hidden = false;
-        setText(els.traps[i], tr.trapText(p.trap));
-      } else {
-        els.traps[i].hidden = true;
-      }
-
-      if (p.aura) {
-        els.auras[i].hidden = false;
-        const auraLabel =
-          p.aura.type === 'boost'
-            ? tr.auraBoostText(p.aura.turns)
-            : p.aura.type === 'income'
-            ? tr.auraIncomeText(p.aura.turns)
-            : p.aura.type === 'thorns'
-            ? tr.auraThornsText(p.aura.turns)
-            : tr.auraSiphonText(p.aura.turns);
-        setText(els.auras[i], auraLabel);
-      } else {
-        els.auras[i].hidden = true;
-      }
-
-      if (els.empowered[i]) {
-        els.empowered[i].hidden = !p.empowered;
-        if (p.empowered) setText(els.empowered[i], tr.empoweredText);
-      }
-      if (els.exposed[i]) {
-        els.exposed[i].hidden = !(p.exposed > 0);
-        if (p.exposed > 0) setText(els.exposed[i], tr.exposedText(p.exposed));
-      }
-      if (els.decay[i]) {
-        els.decay[i].hidden = !(p.decay > 0);
-        if (p.decay > 0) setText(els.decay[i], tr.decayText(p.decay));
-      }
-
-      if (state.winnerIndex === i) {
-        els.turnBadges[i].hidden = false;
-        setText(els.turnBadges[i], state.exactHit ? tr.winnerExactTag : tr.winnerTag);
-      } else if (state.winnerIndex === null && active === i) {
-        els.turnBadges[i].hidden = false;
-        setText(els.turnBadges[i], p.isAi && aiBusy ? tr.thinkingTag : tr.activeTag);
-      } else {
-        els.turnBadges[i].hidden = true;
-      }
-
-      els.panels[i].classList.toggle('is-active', active === i && state.winnerIndex === null);
-      els.panels[i].classList.toggle('is-winner', state.winnerIndex === i);
-    }
-
-    if (els.p1Skill) {
-      const showSkill = state.config.mode === 'ai' && state.winnerIndex === null;
-      els.p1Skill.hidden = !showSkill;
-      if (showSkill) {
-        const level = AI.getSkillLevel ? AI.getSkillLevel(state, 1) : 1;
-        const levelName = (tr.skillLevels && tr.skillLevels[level]) || '';
-        setText(els.p1Skill, levelName ? `${tr.adaptiveTag} · ${levelName}` : tr.adaptiveTag);
-      }
-    }
-
-    if (state.config.mode === 'ai' && state.winnerIndex === null && active === 0 && !aiBusy) {
-      const intent = getIntentCached();
-      if (intent) {
-        els.p1Intent.hidden = false;
-        const lbl = tr.intentLabels[intent.category] || intent.label;
-        setText(els.p1Intent, `${tr.intentPrefix}: ${lbl} (${intent.symbol})`);
-        const nextClass = 'intent-badge' + (intent.category === 'disrupt' ? ' is-attack' : '');
-        if (els.p1Intent.className !== nextClass) els.p1Intent.className = nextClass;
-      } else {
-        els.p1Intent.hidden = true;
-      }
-    } else {
-      els.p1Intent.hidden = true;
-    }
-
-    const oppIndex = state.config.mode === 'ai' ? 1 : 1 - active;
-    const oppCount = state.players[oppIndex].hand.length;
-    if (els.oppHandFan.children.length !== oppCount) {
-      const fanAnimating = oppCount !== lastOppCount;
-      els.oppHandFan.replaceChildren();
-      for (let i = 0; i < oppCount; i++) {
-        const back = document.createElement('div');
-        back.className = 'card-back' + (fanAnimating && !reducedMotion() ? ' is-dealt' : '');
-        const offset = i - (oppCount - 1) / 2;
-        back.style.setProperty('--fan-rot', `${(offset * 3.4).toFixed(2)}deg`);
-        back.style.setProperty('--fan-lift', `${(Math.abs(offset) * 2.2).toFixed(1)}px`);
-        back.style.setProperty('--fan-delay', `${i * 45}ms`);
-        els.oppHandFan.appendChild(back);
-      }
-    }
-    lastOppCount = oppCount;
-
-    updateHoverPreviews();
-  }
-
-  function buildCardFace(card, opts = {}) {
-    const tr = t();
-    const { isTableCard = false, hotkey = null, footerText = '', blocked = false } = opts;
-    const ct = cardText(card);
-
-    const el = document.createElement(isTableCard ? 'div' : 'button');
-    if (!isTableCard) el.type = 'button';
-    el.className = 'play-card' + (isTableCard ? ' is-table-card' : '');
-    el.dataset.category = card.category;
-
-    const inner = document.createElement('div');
-    inner.className = 'play-card-inner';
-
-    const top = document.createElement('div');
-    top.className = 'card-corner-top';
-
-    const suit = document.createElement('span');
-    suit.className = `card-suit ${suitClass(card.category)}`;
-    suit.appendChild(makeSuitIcon(card.category));
-    const suitLabel = document.createElement('span');
-    suitLabel.className = 'card-suit-label';
-    suitLabel.textContent = tr.suits[card.category] || card.category;
-    suit.appendChild(suitLabel);
-
-    const ap = document.createElement('span');
-    ap.className = 'card-ap tabular';
-    ap.textContent = lang === 'tr' ? `${card.cost} EP` : `${card.cost} AP`;
-    top.append(suit, ap);
-
-    const center = document.createElement('div');
-    center.className = 'card-center';
-
-    const sym = document.createElement('div');
-    sym.className = 'card-symbol tabular';
-    sym.textContent = card.symbol;
-
-    const title = document.createElement('div');
-    title.className = 'card-title';
-    title.textContent = ct.name;
-    center.append(sym, title);
-
-    const rule = document.createElement('div');
-    rule.className = 'card-rule tabular' + (blocked ? ' is-blocked' : '');
-    rule.textContent = footerText || ct.formula;
-
-    inner.append(top, center, rule);
-
-    if (!isTableCard && hotkey !== null) {
-      const bot = document.createElement('div');
-      bot.className = 'card-corner-bot';
-      const k = document.createElement('span');
-      k.className = 'card-hotkey';
-      k.textContent = `[${hotkey}]`;
-      bot.appendChild(k);
-      inner.appendChild(bot);
-    }
-
-    el.appendChild(inner);
+  function make(tag, cls, parent) {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (parent) parent.appendChild(el);
     return el;
   }
+  function makeIcon(parent) {
+    const svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('class', 'icon');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.appendChild(document.createElementNS(SVG, 'use'));
+    parent.appendChild(svg);
+    return svg;
+  }
+  const setIcon = (svg, name) => attr(svg.firstChild, 'href', `#i-${name}`);
 
-  function renderCenterTable() {
-    const tr = t();
-    const turnMaxAp = state.turnMaxAp || (state.turn === 1 && state.activeIndex === 0 ? 1 : state.config.startingAp);
-    const pipTotal = Math.max(turnMaxAp, state.ap);
-    while (els.apPips.children.length < pipTotal) {
-      const pip = document.createElement('span');
-      els.apPips.appendChild(pip);
-    }
-    while (els.apPips.children.length > pipTotal) {
-      els.apPips.lastElementChild.remove();
-    }
-    for (let i = 0; i < pipTotal; i++) {
-      els.apPips.children[i].className = 'ap-pip' + (i < state.ap ? ' is-full' : '');
-    }
-    setText(
-      els.apText,
-      state.turn === 1 && state.activeIndex === 0
-        ? tr.apOpener(state.ap)
-        : tr.apNormal(state.ap, turnMaxAp)
-    );
-
-    const canAct = !aiBusy && !privacyPending && state.winnerIndex === null && autoEndTimer === null;
-    els.btnRedraw.disabled = !canAct || state.redrawsLeft <= 0;
-    setText(els.btnRedraw, tr.redrawBtn(state.redrawsLeft));
-    const activePlayer = state.players[state.activeIndex];
-    if (els.btnSnap) {
-      els.btnSnap.disabled = !canAct || !activePlayer || activePlayer.snapped;
-      setText(els.btnSnap, activePlayer && activePlayer.snapped ? tr.snapUsedBtn : tr.snapBtn);
-    }
-    els.btnEndTurn.disabled = !canAct;
-
-    const existingTableCard = els.playedSlot.querySelector(':scope > .play-card.is-table-card');
-    const keepTableCard =
-      !!lastPlayedCard &&
-      !!existingTableCard &&
-      existingTableCard.dataset.playedAt === String(lastPlayedCard.playedAt || 0) &&
-      existingTableCard.dataset.cardId === lastPlayedCard.card.id &&
-      existingTableCard.dataset.lang === lang;
-    const existingEmpty = els.playedSlot.querySelector(':scope > .slot-empty');
-    const keepEmpty =
-      !lastPlayedCard && !!existingEmpty && existingEmpty.textContent === tr.emptySlot;
-
-    if (!keepTableCard && !keepEmpty) els.playedSlot.replaceChildren();
-
-    if (els.playMat) {
-      if (lastPlayedCard) setDataset(els.playMat, 'lastCategory', lastPlayedCard.card.category);
-      else delete els.playMat.dataset.lastCategory;
-    }
-
-    if (!lastPlayedCard) {
-      if (!keepEmpty) {
-        const empty = document.createElement('div');
-        empty.className = 'slot-empty';
-        empty.textContent = tr.emptySlot;
-        els.playedSlot.appendChild(empty);
-      }
-      setText(els.lastEquation, tr.hoverHint);
-    } else {
-      if (!keepTableCard) {
-        const tableCard = buildCardFace(lastPlayedCard.card, { isTableCard: true });
-        tableCard.dataset.playedAt = String(lastPlayedCard.playedAt || 0);
-        tableCard.dataset.cardId = lastPlayedCard.card.id;
-        tableCard.dataset.lang = lang;
-        const fresh =
-          !lastPlayedCard.landCounted && Date.now() - (lastPlayedCard.playedAt || 0) < 900;
-        if (fresh && !reducedMotion()) {
-          tableCard.classList.add('is-land-in');
-          tableCard.style.setProperty('--land-delay', `${lastPlayedCard.landDelayMs || 0}ms`);
-          const ring = document.createElement('span');
-          ring.className = 'play-ring';
-          ring.setAttribute('aria-hidden', 'true');
-          els.playedSlot.appendChild(ring);
-        }
-        if (fresh) lastPlayedCard.landCounted = true;
-        els.playedSlot.appendChild(tableCard);
-      }
-      setText(
-        els.lastEquation,
-        `${playerDisplayName(lastPlayedCard.actorIndex)}: ${detailText(lastPlayedCard.detail)}`
-      );
+  function readStore(key) {
+    try {
+      return window.localStorage.getItem(key);
+    } catch (_) {
+      return null;
     }
   }
-
-  function localizeReason(res, cost) {
-    const tr = t();
-    if (res.reasonKey && tr.reasons[res.reasonKey]) {
-      const r = tr.reasons[res.reasonKey];
-      return typeof r === 'function' ? r(cost) : r;
-    }
-    return res.reason;
+  function writeStore(key, value) {
+    try {
+      window.localStorage.setItem(key, value);
+    } catch (_) { /* storage may be blocked on file:// */ }
   }
 
-  function describeCardEffect(cardInst, actorIndex) {
-    const tr = t();
-    const def = Cards.CARD_BY_ID[cardInst.id];
-    if (state.ap < cardInst.cost) {
-      return { playable: false, text: tr.reasons.needAp(cardInst.cost), blocked: true };
-    }
-    const res = Engine.getPlayPreview(state, actorIndex, cardInst.uid, def.targetMode);
-    if (!res.ok) {
-      return { playable: false, text: localizeReason(res, cardInst.cost), blocked: true };
-    }
-    return { playable: true, text: res.preview.detail, blocked: false };
-  }
+  // --- State --------------------------------------------------------------------------------
 
-  function renderHand() {
-    const tr = t();
-    const active = state.activeIndex;
+  const SKILL_KEY = 'opdeck_skill_v1';
+  const skill = loadSkill();
+  let lang = I18n.detectLang();
+  let tr = I18n.STRINGS[lang];
+  let state;
+  let busy = false; // Axiom is playing, or the turn is about to end by itself
+  let gated = false; // 2P: waiting for the device to change hands
+  let hovered = -1; // hand slot under the pointer or keyboard focus
+  let slots = []; // hand slot -> card uid or null; a played card leaves a gap, nothing shifts
+  let lastEntry = null;
+  let notice = ''; // non-card event shown in the equation line (Snap, Redraw)
 
-    if (state.config.mode === 'local' && privacyPending && state.winnerIndex === null) {
-      els.privacyGate.hidden = false;
-      setText(els.privacyLabel, tr.passDevice(playerDisplayName(active)));
-      els.handGrid.hidden = true;
-      return;
-    }
-
-    privacyPending = false;
-    els.privacyGate.hidden = true;
-    els.handGrid.hidden = false;
-
-    // In AI mode the bottom tray always shows the human hand (greyed out
-    // during Axiom's turn) instead of leaking Axiom's face-up cards.
-    const displayedIndex = state.config.mode === 'ai' && active === 1 ? 0 : active;
-    const actor = state.players[displayedIndex];
-    const opp = state.players[1 - displayedIndex];
-    const isViewingActive = displayedIndex === active;
-
-    const signature = [
-      displayedIndex, active, state.turn, state.ap, state.winnerIndex,
-      state.location, state.config.targetScore, state.bountyClaimed ? 1 : 0, state.cardsPlayedThisTurn,
-      aiBusy ? 1 : 0, lang, actor.isAi ? 1 : 0,
-      actor.score, actor.shields, actor.trap || '', auraKey(actor),
-      actor.empowered ? 1 : 0, actor.exposed, actor.decay,
-      opp.score, opp.shields, opp.trap || '', auraKey(opp),
-      opp.empowered ? 1 : 0, opp.exposed, opp.decay,
-      actor.hand.map((c) => `${c.uid}:${c.id}`).join(','),
-    ].join('|');
-    if (signature === handCacheKey && els.handGrid.children.length === actor.hand.length) {
-      return;
-    }
-    handCacheKey = signature;
-
-    const dealKey = `${matchSeq}:${displayedIndex}:${state.turn}:${redrawSeq}`;
-    const shouldDeal = dealKey !== lastDealKey && !reducedMotion();
-    lastDealKey = dealKey;
-
-    const interactive = !aiBusy && isViewingActive && !actor.isAi && state.winnerIndex === null;
-    const existingByUid = new Map();
-    for (const child of Array.from(els.handGrid.children)) {
-      if (child.dataset.uid) existingByUid.set(child.dataset.uid, child);
-    }
-
-    const nextNodes = [];
-    actor.hand.forEach((card, idx) => {
-      const ct = cardText(card);
-      const effect = isViewingActive
-        ? describeCardEffect(card, active)
-        : { playable: false, text: ct.formula, blocked: false };
-      let cardEl = existingByUid.get(card.uid);
-
-      if (cardEl && cardEl.dataset.lang === lang) {
-        const ruleEl = cardEl.querySelector('.card-rule');
-        const keyEl = cardEl.querySelector('.card-hotkey');
-        const nextRule = effect.blocked ? effect.text : ct.formula;
-        if (ruleEl) {
-          setText(ruleEl, nextRule);
-          ruleEl.className = 'card-rule tabular' + (effect.blocked ? ' is-blocked' : '');
-        }
-        if (keyEl) setText(keyEl, `[${idx + 1}]`);
-      } else {
-        cardEl = buildCardFace(card, {
-          isTableCard: false,
-          hotkey: idx + 1,
-          footerText: effect.blocked ? effect.text : ct.formula,
-          blocked: effect.blocked,
-        });
-        cardEl.setAttribute('role', 'listitem');
-        cardEl.dataset.uid = card.uid;
-        cardEl.dataset.lang = lang;
-        cardEl._cardRef = card;
-
-        cardEl.addEventListener('mouseenter', () => {
-          hoveredCardUid = cardEl._cardRef.uid;
-          updateHoverPreviews();
-        });
-        cardEl.addEventListener('mouseleave', () => {
-          if (hoveredCardUid === cardEl._cardRef.uid) {
-            hoveredCardUid = null;
-            updateHoverPreviews();
-          }
-        });
-        cardEl.addEventListener('focus', () => {
-          hoveredCardUid = cardEl._cardRef.uid;
-          updateHoverPreviews();
-        });
-        cardEl.addEventListener('blur', () => {
-          if (hoveredCardUid === cardEl._cardRef.uid) {
-            hoveredCardUid = null;
-            updateHoverPreviews();
-          }
-        });
-        cardEl.addEventListener('click', () => playCardDirect(cardEl._cardRef));
-        if (shouldDeal) cardEl.classList.add('is-dealt');
-      }
-
-      cardEl.style.setProperty('--rest-rot', `${((idx - (actor.hand.length - 1) / 2) * 1.15).toFixed(2)}deg`);
-      cardEl.style.setProperty('--deal-delay', `${idx * 40}ms`);
-      cardEl.disabled = !interactive || !effect.playable;
-      nextNodes.push(cardEl);
-    });
-
-    els.handGrid.replaceChildren(...nextNodes);
-  }
-
-  function renderHistory() {
-    const tr = t();
-    const count = state.history.length;
-    setText(els.logCount, tr.playsCount(count));
-
-    const first = state.history[0];
-    const historyKey = [
-      lang, count,
-      first ? `${first.turn}:${first.actorIndex}:${first.cardId}:${first.detail}:${first.scoresAfter.join('-')}` : '',
-    ].join('|');
-    const expectedChildren = count === 0 ? 1 : Math.min(24, count);
-    if (historyKey === historyCacheKey && els.historyList.children.length === expectedChildren) {
-      return;
-    }
-    const prevLang = historyCacheKey.split('|')[0];
-    historyCacheKey = historyKey;
-
-    if (count === 0) {
-      prevHistoryCount = 0;
-      const empty = document.createElement('li');
-      empty.className = 'history-empty';
-      empty.textContent = tr.noPlaysYet;
-      els.historyList.replaceChildren(empty);
-      return;
-    }
-
-    const buildHistoryItem = (item, isNew) => {
-      const li = document.createElement('li');
-      li.className = 'history-item' + (isNew ? ' is-new' : '');
-
-      const def = Cards.CARD_BY_ID[item.cardId];
-      const name = def ? cardText(def).name : item.cardName;
-
-      const left = document.createElement('span');
-      const actorStrong = document.createElement('strong');
-      actorStrong.textContent = `T${item.turn} · ${playerDisplayName(item.actorIndex)}`;
-      left.appendChild(actorStrong);
-      left.append(` ${tr.playedVerb} ${name}`);
-
-      const right = document.createElement('span');
-      right.className = 'history-eq tabular';
-      right.textContent = `${detailText(item.detail)} (${item.scoresAfter[0]}–${item.scoresAfter[1]})`;
-
-      li.append(left, right);
-      return li;
+  function loadSkill() {
+    let saved = {};
+    try {
+      saved = JSON.parse(readStore(SKILL_KEY)) || {};
+    } catch (_) { /* start fresh */ }
+    const elo = Number(saved.elo);
+    return {
+      elo: Number.isFinite(elo) && elo > 0 ? Math.max(800, Math.min(2400, Math.round(elo))) : 1500,
+      games: Number(saved.games) || 0,
+      wins: Number(saved.wins) || 0,
+      losses: Number(saved.losses) || 0,
     };
-
-    if (prevLang === lang && prevHistoryCount > 0 && count === prevHistoryCount + 1 && first) {
-      prevHistoryCount = count;
-      els.historyList.prepend(buildHistoryItem(first, Date.now() - lastPlayAt < 950));
-      while (els.historyList.children.length > 24) {
-        els.historyList.lastElementChild.remove();
-      }
-      return;
-    }
-
-    prevHistoryCount = count;
-    const frag = document.createDocumentFragment();
-    const historyEntries = state.history.slice(0, 24);
-    for (let entryIndex = 0; entryIndex < historyEntries.length; entryIndex++) {
-      frag.appendChild(buildHistoryItem(historyEntries[entryIndex], entryIndex === 0 && Date.now() - lastPlayAt < 950));
-    }
-    els.historyList.replaceChildren(frag);
   }
 
-  function renderResultChart() {
-    const svg = els.resultChart;
-    svg.replaceChildren();
-    const pts = state.scoreTimeline.slice();
-    pts.push({
-      turn: state.turn,
-      p1: state.players[0].score,
-      p2: state.players[1].score,
-    });
+  function recordResult() {
+    if (state.config.mode !== 'ai') return;
+    const won = state.winnerIndex === 0;
+    const expected = 1 / (1 + Math.pow(10, (1600 - skill.elo) / 400));
+    skill.elo = Math.max(800, Math.min(2400, skill.elo + Math.round(24 * ((won ? 1 : 0) - expected))));
+    skill.games += 1;
+    skill[won ? 'wins' : 'losses'] += 1;
+    writeStore(SKILL_KEY, JSON.stringify(skill));
+  }
 
-    const w = 360;
-    const h = 120;
-    const padX = 24;
-    const padY = 14;
-    const maxScore = Math.max(
-      state.config.targetScore,
-      ...pts.map((p) => Math.max(p.p1, p.p2))
-    );
-    const maxTurn = Math.max(1, pts[pts.length - 1].turn);
+  // --- Wording ------------------------------------------------------------------------------
 
-    const xOf = (tVal) => padX + (tVal / maxTurn) * (w - padX * 2);
-    const yOf = (sVal) => h - padY - (sVal / maxScore) * (h - padY * 2);
+  const isAiMode = () => state.config.mode === 'ai';
+  const playerName = (i) => (isAiMode() ? [tr.you, tr.axiom] : [tr.p1, tr.p2])[i];
+  const cardWords = (id) => (lang === 'tr' ? I18n.CARD_TR[id] : Cards.CARD_BY_ID[id]);
+  const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '±0');
 
-    const goalY = yOf(state.config.targetScore);
-    const goalLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    goalLine.setAttribute('x1', String(padX));
-    goalLine.setAttribute('x2', String(w - padX));
-    goalLine.setAttribute('y1', goalY.toFixed(1));
-    goalLine.setAttribute('y2', goalY.toFixed(1));
-    goalLine.setAttribute('stroke', '#e5a93b');
-    goalLine.setAttribute('stroke-dasharray', '4 3');
-    goalLine.setAttribute('stroke-opacity', '0.6');
-    svg.appendChild(goalLine);
+  function reasonText(key, cost) {
+    const r = tr.reasons[key];
+    return typeof r === 'function' ? r(cost) : r;
+  }
+  /** "13 + 4 = 17 · Overclock +2 · Chain +2" */
+  function entryText(entry) {
+    const parts = [entry.eq];
+    for (const { k, v } of entry.extras) parts.push(`${tr.extras[k]} ${signed(v)}`);
+    if (entry.goalDelta) parts.push(`${tr.extras.goal} ${signed(entry.goalDelta)}`);
+    return parts.join(' · ');
+  }
 
-    const drawSeries = (key, color, delayClass) => {
-      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-      path.setAttribute('fill', 'none');
-      path.setAttribute('stroke', color);
-      path.setAttribute('stroke-width', '2.5');
-      path.setAttribute('stroke-linecap', 'round');
-      path.setAttribute('stroke-linejoin', 'round');
-      path.setAttribute('pathLength', '1');
-      path.setAttribute('class', 'chart-line' + (delayClass ? ' chart-line-delay' : ''));
-      const coords = pts.map((p) => `${xOf(p.turn).toFixed(1)},${yOf(p[key]).toFixed(1)}`);
-      path.setAttribute('d', coords.map((coord, idx) => `${idx === 0 ? 'M' : 'L'}${coord}`).join(' '));
-      svg.appendChild(path);
+  // --- Cards --------------------------------------------------------------------------------
+
+  /** A reusable card element. Seven for the hand and one for the table, created once. */
+  function createCard(tag, parent) {
+    const el = make(tag, 'card', parent);
+    const top = make('div', 'card-top', el);
+    const suit = make('div', 'card-suit', top);
+    const view = {
+      el,
+      suitIcon: makeIcon(suit),
+      suitName: make('span', 'suit-label', suit),
+      shortName: make('span', 'name-label', suit), // replaces suit and name on phones
     };
-
-    drawSeries('p1', '#48d18f', false);
-    drawSeries('p2', '#6ea8fe', true);
+    const cost = make('span', 'card-cost num', top);
+    view.cost = make('span', '', cost);
+    make('span', 'unit', cost).textContent = ' EP';
+    const mid = make('div', 'card-mid', el);
+    view.symbol = make('div', 'card-symbol num', mid);
+    view.symbolText = make('span', '', view.symbol);
+    view.symbolIcon = makeIcon(view.symbol);
+    view.name = make('div', 'card-name', mid);
+    view.rule = make('div', 'card-rule', el);
+    view.key = make('span', 'card-key', el);
+    return view;
   }
 
-  function showVictoryModal() {
-    if (resultShown || state.winnerIndex === null) return;
-    resultShown = true;
-    recordMatchResult(state.winnerIndex);
-    const tr = t();
-    const wIdx = state.winnerIndex;
-    const lIdx = 1 - wIdx;
-    const winnerName = playerDisplayName(wIdx);
-    const loserName = playerDisplayName(lIdx);
-    const winnerScore = state.players[wIdx].score;
-    const loserScore = state.players[lIdx].score;
-
-    els.resultHeading.textContent = tr.winsTitle(winnerName);
-    els.resultBadge.hidden = !state.exactHit;
-    els.resultSummary.textContent = state.exactHit
-      ? tr.winExactDesc(winnerName, state.config.targetScore, loserName, loserScore)
-      : tr.winDesc(winnerName, winnerScore, loserName, loserScore);
-
-    els.resultMetrics.replaceChildren();
-    const metrics = [
-      { label: tr.metricTurns, val: String(state.turn) },
-      { label: tr.metricLeads, val: String(state.leadChanges) },
-      { label: tr.metricScore, val: `${winnerScore} – ${loserScore}` },
-    ];
-    for (const m of metrics) {
-      const box = document.createElement('div');
-      box.className = 'metric-box';
-      const l = document.createElement('span');
-      l.className = 'metric-label';
-      l.textContent = m.label;
-      const v = document.createElement('span');
-      v.className = 'metric-val tabular';
-      v.textContent = m.val;
-      box.append(l, v);
-      els.resultMetrics.appendChild(box);
-    }
-
-    renderResultChart();
-    if (!els.modalResult.open) {
-      els.modalResult.showModal();
-    }
+  function paintCard(view, id, rule) {
+    const def = Cards.CARD_BY_ID[id];
+    const words = cardWords(id);
+    attr(view.el, 'data-c', def.category);
+    setIcon(view.suitIcon, def.category);
+    text(view.suitName, tr.suits[def.category]);
+    text(view.shortName, words.name);
+    text(view.cost, String(def.cost));
+    text(view.symbolText, def.symbol);
+    flag(view.symbol, 'is-long', def.symbol.length > 5);
+    show(view.symbolIcon, !!def.icon);
+    if (def.icon) setIcon(view.symbolIcon, def.icon);
+    text(view.name, words.name);
+    // Keep signs glued to their number when a rule wraps
+    text(view.rule, rule || words.formula.replace(/([+−×÷]) (?=[\d%√])/g, '$1\u00a0'));
   }
+
+  const handViews = [];
+  for (let i = 0; i < Engine.DEFAULT_CONFIG.maxHandSize; i++) {
+    const view = createCard('button', ui.hand);
+    view.el.type = 'button';
+    view.el._slot = i;
+    text(view.key, String(i + 1));
+    show(view.el, false);
+    handViews.push(view);
+  }
+  const tableCard = createCard('div', null);
+  show(tableCard.el, false);
+  ui.slot.insertBefore(tableCard.el, ui.ring);
+
+  // --- Rendering ----------------------------------------------------------------------------
+
+  const viewer = () => (isAiMode() ? 0 : state.activeIndex);
+  const canAct = () => !busy && !gated && state.winnerIndex === null && !state.players[state.activeIndex].isAi;
 
   function render() {
-    const tr = t();
-    applyStaticTranslations();
-    const turnText = tr.turnLabel(state.turn, state.suddenDeath);
-    if (els.turnPill.textContent !== turnText) {
-      els.turnPill.textContent = turnText;
-      restartCssAnimation(els.turnPill, 'is-turn-changed');
-    }
-    els.turnPill.classList.toggle('is-sudden', !!state.suddenDeath);
+    text(ui.turn, tr.turnLabel(state.turn, state.suddenDeath));
+    flag(ui.turn, 'is-sudden', state.suddenDeath);
+    const lead = Math.max(state.players[0].score, state.players[1].score) / state.config.targetScore;
+    attr(ui.felt, 'data-phase', state.suddenDeath ? 'sudden' : lead >= 0.75 ? 'late' : 'early');
+    attr(ui.felt, 'data-location', state.location);
+    text(ui.locName, tr.locations[state.location].name);
+    text(ui.locDesc, tr.locations[state.location].desc);
+    text(ui.bounty, state.bountyClaimed ? tr.bountyClaimedTag : tr.bountyTag);
+    flag(ui.bounty, 'is-claimed', state.bountyClaimed);
 
-    if (els.tableFelt) {
-      const target = Math.max(1, state.config.targetScore);
-      const scores = state.players.map((p) => p.score);
-      const leader = scores[0] > scores[1] ? 'p0' : scores[1] > scores[0] ? 'p1' : 'tie';
-      const topShare = Math.max(scores[0], scores[1]) / target;
-      const phase = state.suddenDeath
-        ? 'sudden'
-        : topShare >= 0.85 ? 'closing'
-        : topShare >= 0.7 ? 'late'
-        : topShare >= 0.35 ? 'mid'
-        : 'early';
-      setDataset(els.tableFelt, 'leader', leader);
-      setDataset(els.tableFelt, 'phase', phase);
-      setDataset(els.tableFelt, 'sudden', String(!!state.suddenDeath));
-    }
+    renderSeat(0);
+    renderSeat(1);
+    const hidden = state.players[1 - viewer()].hand.length;
+    ui.fan.forEach((back, i) => show(back, i < hidden));
 
-    renderPanels();
-    renderCenterTable();
+    renderControls();
+    renderTable();
     renderHand();
-    renderHistory();
+    renderPreview();
+  }
+
+  function renderSeat(i) {
+    const p = state.players[i];
+    const over = state.winnerIndex !== null;
+    const active = !over && state.activeIndex === i;
+    text(ui.names[i], playerName(i));
+    text(ui.scores[i], String(p.score));
+    text(ui.goals[i], `/ ${state.config.targetScore}`);
+    const share = Math.min(1, p.score / state.config.targetScore).toFixed(3);
+    if (ui.bars[i]._share !== share) {
+      ui.bars[i]._share = share;
+      ui.bars[i].style.transform = `scaleX(${share})`;
+    }
+    flag(ui.panels[i], 'is-active', active);
+    flag(ui.panels[i], 'is-winner', state.winnerIndex === i);
+
+    show(ui.tags[i], active || state.winnerIndex === i);
+    if (state.winnerIndex === i) text(ui.tags[i], state.exactHit ? tr.winnerExactTag : tr.winnerTag);
+    else if (active) text(ui.tags[i], p.isAi ? tr.thinkingTag : tr.activeTag);
+
+    const badges = [];
+    if (p.isAi && !over && !active) {
+      const card = AI.currentIntentCard(state, i);
+      if (card) {
+        const def = Cards.CARD_BY_ID[card.id];
+        const label = `${cardWords(card.id).name} ${def.symbol}`;
+        badges.push(['intent', def.category, tr.intentText(label), cardWords(card.id).name, def.category]);
+      }
+    }
+    if (p.shields) badges.push(['shield', 'guard', tr.shieldText(p.shields), p.shields]);
+    if (p.trap) badges.push(['trap', 'trap', tr.trapText(p.trap), '']);
+    if (p.aura) badges.push(['aura', 'aura', tr.auraText(p.aura.type, p.aura.turns), p.aura.turns]);
+    if (p.empowered) badges.push(['empowered', 'bolt', tr.empoweredText, '']);
+    if (p.exposed) badges.push(['exposed', 'target', tr.exposedText(p.exposed), p.exposed]);
+    if (p.decay) badges.push(['decay', 'drop', tr.decayText(p.decay), p.decay]);
+    const box = ui.badges[i];
+    const key = badges.join('|');
+    if (box._key !== key) {
+      box._key = key;
+      box.replaceChildren(...badges.map(([k, icon, label, short, category]) => {
+        const el = make('span', 'badge');
+        el.dataset.k = k;
+        if (category) el.dataset.c = category;
+        el.title = k === 'intent' ? tr.intentTitle : label;
+        setIcon(makeIcon(el), icon);
+        make('span', 'long', el).textContent = label;
+        make('span', 'short', el).textContent = short;
+        return el;
+      }));
+    }
+
+    if (i === 1) {
+      show(ui.skill, p.isAi && !over);
+      if (p.isAi) {
+        text(ui.skill, tr.skillLevels[AI.getSkillLevel(state, 1)]);
+        attr(ui.skill, 'title', tr.skillTitle);
+      }
+    }
+  }
+
+  function renderControls() {
+    const act = canAct();
+    const actor = state.players[state.activeIndex];
+    ui.pips.forEach((pip, i) => {
+      show(pip, i < Math.max(state.turnMaxAp, state.ap));
+      flag(pip, 'is-full', i < state.ap);
+    });
+    text(ui.apText, tr.apText(state.ap, Math.max(state.turnMaxAp, state.ap)));
+    text(ui.snap, state.players[viewer()].snapped ? tr.snapUsedBtn : tr.snapBtn);
+    ui.redraw.disabled = !act || state.redrawsLeft <= 0;
+    ui.snap.disabled = !act || actor.snapped;
+    ui.end.disabled = !act;
+  }
+
+  function renderTable() {
+    show(ui.slotEmpty, !lastEntry);
+    show(tableCard.el, !!lastEntry);
+    if (lastEntry) paintCard(tableCard, lastEntry.cardId);
+    ui.recent.forEach((li, i) => {
+      const e = state.history[i];
+      text(li, e ? `${playerName(e.actorIndex)}: ${cardWords(e.cardId).name} → ${e.scoresAfter.join('–')}` : '');
+    });
+    if (ui.logModal.open) renderLog();
+  }
+
+  /** Map the hand onto fixed slots: kept cards stay put, new cards fill the gaps. */
+  function layoutHand(hand, fresh) {
+    const dealt = [];
+    const uids = new Set(hand.map((c) => c.uid));
+    slots = fresh ? [] : slots.map((uid) => (uids.has(uid) ? uid : null));
+    const placed = new Set(slots);
+    for (const card of hand) {
+      if (placed.has(card.uid)) continue;
+      const gap = slots.indexOf(null);
+      const at = gap >= 0 ? gap : slots.length;
+      slots[at] = card.uid;
+      dealt.push(at);
+    }
+    return dealt;
+  }
+
+  let handOwner = null;
+  let handTurn = '';
+  function renderHand() {
+    show(ui.gate, gated);
+    show(ui.hand, !gated);
+    if (gated) {
+      text(ui.gateLabel, tr.passDevice(playerName(state.activeIndex)));
+      handOwner = null;
+      return;
+    }
+
+    const who = viewer();
+    const hand = state.players[who].hand;
+    const act = canAct();
+    const dealt = layoutHand(hand, handOwner !== `${state.seed}:${who}`);
+    handOwner = `${state.seed}:${who}`;
+    // Gaps close only when a turn starts, never under the player's pointer
+    const turnKey = `${state.turn}:${state.activeIndex}`;
+    if (handTurn !== turnKey) {
+      handTurn = turnKey;
+      if (state.activeIndex === who && slots.includes(null)) {
+        slots = slots.filter(Boolean);
+        dealt.length = 0;
+      }
+    }
+
+    attr(ui.hand, 'data-n', String(slots.length));
+    if (ui.hand._n !== slots.length) {
+      ui.hand._n = slots.length;
+      ui.hand.style.setProperty('--n', slots.length);
+    }
+    flag(ui.hand, 'is-waiting', !act);
+
+    handViews.forEach((view, i) => {
+      show(view.el, i < slots.length);
+      const card = slots[i] && hand.find((c) => c.uid === slots[i]);
+      flag(view.el, 'is-empty', !card);
+      if (!card) return;
+      const reason = act ? Engine.blockReason(state, who, card.uid) : null;
+      paintCard(view, card.id, reason && reasonText(reason, card.cost));
+      flag(view.el, 'is-blocked', !!reason);
+      attr(view.el, 'aria-disabled', String(!act || !!reason));
+    });
+    dealt.forEach((at, order) => {
+      animate(handViews[at].el, [{ opacity: 0, transform: 'translateY(26px)' }, { opacity: 1, transform: 'none' }], 240, order * 35);
+    });
+  }
+
+  /** Exact outcome of the hovered card on both placards, straight from the engine. */
+  function renderPreview() {
+    const uid = hovered >= 0 && canAct() ? slots[hovered] : null;
+    const res = uid ? Engine.previewPlay(state, state.activeIndex, uid) : null;
+    const entry = res && res.ok ? res.entry : null;
+    for (let i = 0; i < 2; i++) {
+      const now = state.players[i].score;
+      const next = entry ? entry.scoresAfter[i] : now;
+      const wins = !!entry && res.state.winnerIndex === i;
+      show(ui.previews[i], next !== now || wins);
+      if (next === now && !wins) continue;
+      text(ui.previews[i], `→ ${next} (${signed(next - now)})`);
+      flag(ui.previews[i], 'is-gain', next > now);
+      flag(ui.previews[i], 'is-loss', next < now);
+      flag(ui.previews[i], 'is-win', wins);
+    }
+    if (entry) text(ui.equation, entryText(entry));
+    else if (notice) text(ui.equation, notice);
+    else if (lastEntry) text(ui.equation, `${playerName(lastEntry.actorIndex)}: ${entryText(lastEntry)}`);
+    else text(ui.equation, hoverQuery.matches ? tr.hoverHint : tr.tapHint);
+  }
+
+  function renderLog() {
+    const rows = state.history.map((e) => {
+      const li = make('li');
+      make('span', '', li).textContent = `${e.turn}. ${playerName(e.actorIndex)}: ${cardWords(e.cardId).name}`;
+      make('span', '', li).textContent = `${entryText(e)} (${e.scoresAfter.join('–')})`;
+      return li;
+    });
+    if (rows.length === 0) {
+      const li = make('li');
+      li.textContent = tr.noPlaysYet;
+      rows.push(li);
+    }
+    ui.history.replaceChildren(...rows);
+  }
+
+  // --- Effects ------------------------------------------------------------------------------
+
+  function floatDelta(i, delta) {
+    if (!delta) return;
+    const el = ui.floats[i];
+    text(el, signed(delta));
+    flag(el, 'is-gain', delta > 0);
+    flag(el, 'is-loss', delta < 0);
+    animate(el, [
+      { opacity: 0, transform: 'translateY(10px)' },
+      { opacity: 1, transform: 'none', offset: 0.2 },
+      { opacity: 1, transform: 'translateY(-3px)', offset: 0.65 },
+      { opacity: 0, transform: 'translateY(-16px)' },
+    ], 1000);
+    if (Math.abs(delta) >= 12) {
+      animate(ui.scores[i], [
+        { transform: 'none' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'none' },
+      ], 280);
+    }
+  }
+
+  function showPlay(entry) {
+    const from = entry.actorIndex === viewer() ? 90 : -90;
+    animate(tableCard.el, [{ opacity: 0.2, transform: `translateY(${from}px)` }, { opacity: 1, transform: 'none' }], 260);
+    animate(ui.ring, [{ opacity: 0 }, { opacity: 0.9, transform: 'scale(0.9)', offset: 0.35 }, { opacity: 0, transform: 'scale(1.16)' }], 560);
+    floatDelta(entry.actorIndex, entry.deltaSelf);
+    floatDelta(1 - entry.actorIndex, entry.deltaOpp);
+    ui.sr.textContent = `${playerName(entry.actorIndex)}: ${cardWords(entry.cardId).name}. ${entryText(entry)}. ${entry.scoresAfter.join('–')}`;
+  }
+
+  // --- Game flow ----------------------------------------------------------------------------
+
+  function startMatch() {
+    cancelTimers();
+    if (ui.resultModal.open) ui.resultModal.close();
+    const mode = ui.mode.value;
+    state = Engine.createMatch({ mode, targetScore: Number(ui.goal.value) || 100, profile: mode === 'ai' ? skill : undefined });
+    busy = false;
+    gated = false;
+    hovered = -1;
+    lastEntry = null;
+    notice = '';
+    if (mode === 'ai') AI.planIntent(state, 1);
+    render();
+  }
+
+  /** After any change: end the match, or pass the turn when nothing is left to play. */
+  function settle() {
     if (state.winnerIndex !== null) {
-      showVictoryModal();
-    }
-  }
-
-  function hasAnyPlayableCard(playerIndex) {
-    const actor = state.players[playerIndex];
-    return actor.hand.some((c) => describeCardEffect(c, playerIndex).playable);
-  }
-
-  function maybeAutoEndTurn() {
-    if (aiBusy || privacyPending || state.winnerIndex !== null) return;
-    const active = state.activeIndex;
-    if (state.players[active].isAi) return;
-
-    const noApLeft = state.ap <= 0;
-    const noMovesAndNoRedraw = !hasAnyPlayableCard(active) && state.redrawsLeft <= 0;
-    if (noApLeft || noMovesAndNoRedraw) {
-      clearAutoEndTimer();
-      autoEndTimer = setTimeout(() => {
-        autoEndTimer = null;
-        handleEndTurn();
-      }, reducedMotion() ? 90 : 420);
-    }
-  }
-
-  function playCardDirect(card) {
-    if (aiBusy || privacyPending || state.winnerIndex !== null || autoEndTimer !== null) return;
-    const active = state.activeIndex;
-    const def = Cards.CARD_BY_ID[card.id];
-    const res = Engine.playCard(state, active, card.uid, def.targetMode);
-    if (!res.ok) {
-      announce(res.reason);
+      busy = false;
+      recordResult();
+      render();
+      later(700, showResult); // let the winning card land first
       return;
     }
-    hoveredCardUid = null;
-    lastPlayedCard = {
-      card,
-      actorIndex: active,
-      detail: res.entry.detail,
-      playedAt: Date.now(),
-      landDelayMs: 0,
-      landCounted: false,
-    };
-    lastPlayAt = lastPlayedCard.playedAt;
-    announce(`${playerDisplayName(active)}: ${detailText(res.entry.detail)}`);
-    render();
-    spawnScoreFloats(res.entry);
-    flashTable(res.entry.category);
-    maybeAutoEndTurn();
+    if (!canAct()) return;
+    const stuck = !Engine.hasPlayableCard(state, state.activeIndex);
+    if (stuck && (state.ap <= 0 || state.redrawsLeft <= 0)) {
+      busy = true;
+      later(480, () => {
+        busy = false;
+        passTurn();
+      });
+    }
   }
 
-  function handleSnap() {
-    if (aiBusy || privacyPending || state.winnerIndex !== null || autoEndTimer !== null) return;
+  function applyPlay(uid) {
+    const res = Engine.playCard(state, state.activeIndex, uid);
+    if (!res.ok) return false;
+    lastEntry = res.entry;
+    notice = '';
+    render();
+    showPlay(res.entry);
+    return true;
+  }
+
+  function playSlot(i) {
+    if (!canAct() || !slots[i]) return;
+    const uid = slots[i];
+    const reason = Engine.blockReason(state, state.activeIndex, uid);
+    if (reason) {
+      ui.sr.textContent = reasonText(reason, state.players[state.activeIndex].hand.find((c) => c.uid === uid).cost);
+      return;
+    }
+    hovered = -1;
+    applyPlay(uid);
+    settle();
+    if (busy) renderControls();
+  }
+
+  function say(message) {
+    notice = message;
+    ui.sr.textContent = message;
+  }
+
+  function snap() {
+    if (!canAct()) return;
     const res = Engine.snapMatch(state, state.activeIndex);
-    if (!res.ok) {
-      announce(res.reason);
-      return;
-    }
-    const tr = t();
-    announce(tr.snapLog(res.targetScore));
-    render();
-    flashTable('tactic');
-  }
-
-  function handleRedraw() {
-    if (aiBusy || privacyPending || state.winnerIndex !== null || autoEndTimer !== null) return;
-    const res = Engine.redrawHand(state, state.activeIndex);
-    if (!res.ok) {
-      announce(res.reason);
-      return;
-    }
-    hoveredCardUid = null;
-    redrawSeq += 1;
-    render();
-    maybeAutoEndTurn();
-  }
-
-  function runAiTurn() {
-    aiBusy = true;
-    hoveredCardUid = null;
-    render();
-
-    const stepDelay = reducedMotion() ? 90 : 540;
-
-    function step() {
-      if (state.winnerIndex !== null) {
-        aiBusy = false;
-        render();
-        return;
-      }
-      const action = AI.chooseNextAction(state, 1);
-      if (action) {
-        const playedInst = state.players[1].hand.find((c) => c.uid === action.cardUid);
-        const res = Engine.playCard(state, 1, action.cardUid, action.target);
-        if (res.ok && playedInst) {
-          lastPlayedCard = {
-            card: playedInst,
-            actorIndex: 1,
-            detail: res.entry.detail,
-            playedAt: Date.now(),
-            landDelayMs: 0,
-            landCounted: false,
-          };
-          lastPlayAt = lastPlayedCard.playedAt;
-          announce(`${playerDisplayName(1)}: ${detailText(res.entry.detail)}`);
-        }
-        render();
-        if (res.ok && playedInst) {
-          spawnScoreFloats(res.entry);
-          flashTable(res.entry.category);
-        }
-        if (state.winnerIndex === null && state.ap > 0) {
-          setTimeout(step, stepDelay);
-          return;
-        }
-      }
-
-      if (state.winnerIndex === null) {
-        setTimeout(() => {
-          Engine.endTurn(state);
-          aiBusy = false;
-          render();
-        }, reducedMotion() ? 60 : 320);
-      } else {
-        aiBusy = false;
-        render();
-      }
-    }
-
-    setTimeout(step, stepDelay);
-  }
-
-  function handleEndTurn() {
-    clearAutoEndTimer();
-    if (aiBusy || privacyPending || state.winnerIndex !== null) return;
-    hoveredCardUid = null;
-    Engine.endTurn(state);
-
-    if (state.players[state.activeIndex].isAi) {
-      runAiTurn();
-      return;
-    }
-
-    if (state.config.mode === 'local') {
-      privacyPending = true;
-    }
+    if (!res.ok) return;
+    say(tr.snapLog(playerName(state.activeIndex), res.targetScore));
     render();
   }
 
-  els.langSelect.addEventListener('change', () => {
-    lang = els.langSelect.value === 'tr' ? 'tr' : 'en';
-    try {
-      window.localStorage.setItem('opdeck_lang', lang);
-    } catch (_) {}
+  function redraw() {
+    if (!canAct() || !Engine.redrawHand(state, state.activeIndex).ok) return;
+    hovered = -1;
+    say(tr.redrawLog(playerName(state.activeIndex)));
     render();
+    settle();
+  }
+
+  function passTurn() {
+    if (!canAct()) return;
+    const wasAi = finishTurn();
+    if (state.winnerIndex !== null || wasAi) return;
+    if (isAiMode()) {
+      busy = true;
+      render();
+      later(620, axiomStep);
+    } else {
+      gated = true;
+      render();
+    }
+  }
+
+  /** Ends the active turn and shows start-of-turn effects (Income, Decay). */
+  function finishTurn() {
+    const wasAi = state.players[state.activeIndex].isAi;
+    hovered = -1;
+    const { ticks } = Engine.endTurn(state);
+    if (wasAi) {
+      busy = false;
+      AI.planIntent(state, 1);
+    }
+    if (wasAi || state.winnerIndex !== null) render();
+    const net = [0, 0];
+    ticks.forEach((t) => (net[t.player] += t.v));
+    net.forEach((delta, i) => floatDelta(i, delta));
+    if (wasAi || state.winnerIndex !== null) settle();
+    return wasAi;
+  }
+
+  function axiomStep() {
+    const step = AI.nextStep(state, 1);
+    if (step.type === 'play' && applyPlay(step.uid)) {
+      if (state.winnerIndex !== null) settle();
+      else later(760, axiomStep);
+    } else if (step.type === 'snap') {
+      say(tr.snapLog(playerName(1), Engine.snapMatch(state, 1).targetScore));
+      render();
+      later(760, axiomStep);
+    } else if (step.type === 'redraw') {
+      Engine.redrawHand(state, 1);
+      say(tr.redrawLog(playerName(1)));
+      render();
+      later(500, axiomStep);
+    } else {
+      finishTurn();
+    }
+  }
+
+  // --- Dialogs ------------------------------------------------------------------------------
+
+  function showResult() {
+    const w = state.winnerIndex;
+    const names = [playerName(w), playerName(1 - w)];
+    const [ws, ls] = [state.players[w].score, state.players[1 - w].score];
+    text($('result-heading'), tr.winsTitle(names[0]));
+    show($('result-badge'), state.exactHit);
+    text($('result-summary'), state.exactHit
+      ? tr.winExactDesc(names[0], state.config.targetScore, names[1], ls)
+      : tr.winDesc(names[0], ws, names[1], ls));
+    $('result-metrics').replaceChildren(...[
+      [tr.metricTurns, state.turn],
+      [tr.metricLeads, state.leadChanges],
+      [tr.metricScore, `${ws} – ${ls}`],
+    ].map(([label, value]) => {
+      const box = make('div');
+      make('span', '', box).textContent = label;
+      make('strong', '', box).textContent = value;
+      return box;
+    }));
+    drawChart();
+    ui.resultModal.showModal();
+  }
+
+  function drawChart() {
+    const pts = [...state.scoreTimeline, { turn: state.turn, p1: state.players[0].score, p2: state.players[1].score }];
+    const goal = state.config.targetScore;
+    const top = Math.max(goal, ...pts.map((p) => Math.max(p.p1, p.p2)));
+    const x = (t) => (16 + (t / state.turn) * 328).toFixed(1);
+    const y = (s) => (108 - (s / top) * 96).toFixed(1);
+    const line = (d, stroke, dash) => {
+      const el = document.createElementNS(SVG, 'path');
+      const set = { d, stroke, fill: 'none', 'stroke-width': dash ? 1.2 : 2.5, 'stroke-linejoin': 'round' };
+      if (dash) set['stroke-dasharray'] = '4 3';
+      for (const k in set) el.setAttribute(k, set[k]);
+      return el;
+    };
+    const series = (key) => pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.turn)},${y(p[key])}`).join('');
+    $('result-chart').replaceChildren(
+      line(`M16,${y(goal)}H344`, '#e5a93b', true),
+      line(series('p1'), '#48d18f'),
+      line(series('p2'), '#6ea8fe')
+    );
+  }
+
+  function applyLanguage() {
+    tr = I18n.STRINGS[lang];
+    document.documentElement.lang = lang;
+    document.title = tr.appTitle;
+    ui.lang.value = lang;
+    [tr.modeAi, tr.modeLocal].forEach((label, i) => text(ui.mode.options[i], label));
+    [75, 100, 150].forEach((n, i) => text(ui.goal.options[i], tr.goalOption(n)));
+    const labels = {
+      'btn-log': tr.logBtn, 'btn-rules': tr.rulesBtn, 'btn-new-match': tr.newDealBtn, 'ap-label': tr.energy,
+      'btn-end-turn': tr.endTurnBtn, 'btn-redraw': tr.redrawBtn, 'btn-reveal-hand': tr.revealHand, 'slot-empty': tr.emptySlot,
+      'recent-title': tr.tableLog, 'log-heading': tr.tableLog, 'rules-heading': tr.rulesHeading, 'rules-intro': tr.rulesIntro,
+      'result-badge': tr.exactBadge, 'chart-caption': tr.chartCaption, 'btn-result-close': tr.inspectBtn,
+      'btn-play-again': tr.dealAgainBtn,
+    };
+    for (const id in labels) text($(id), labels[id]);
+    document.querySelectorAll('dialog .close').forEach((b) => text(b, tr.closeBtn));
+    ui.redraw.title = tr.redrawTitle;
+    ui.snap.title = tr.snapTitle;
+    $('rules-list').replaceChildren(...tr.rulesItems.map((item) => {
+      const li = make('li');
+      li.textContent = item;
+      return li;
+    }));
+  }
+
+  // --- Input --------------------------------------------------------------------------------
+
+  const slotOf = (target) => {
+    const el = target instanceof Element ? target.closest('.card') : null;
+    return el && el._slot !== undefined ? el._slot : -1;
+  };
+  function hover(i) {
+    if (i === hovered) return;
+    hovered = i;
+    renderPreview();
+  }
+  // One set of delegated listeners instead of five per card
+  ui.hand.addEventListener('pointerover', (e) => e.pointerType !== 'touch' && hover(slotOf(e.target)));
+  ui.hand.addEventListener('pointerleave', () => hover(-1));
+  ui.hand.addEventListener('focusin', (e) => e.target.matches(':focus-visible') && hover(slotOf(e.target)));
+  ui.hand.addEventListener('focusout', () => hover(-1));
+  ui.hand.addEventListener('click', (e) => playSlot(slotOf(e.target)));
+
+  ui.redraw.addEventListener('click', redraw);
+  ui.snap.addEventListener('click', snap);
+  ui.end.addEventListener('click', passTurn);
+  ui.reveal.addEventListener('click', () => {
+    gated = false;
+    render();
+    settle();
   });
 
-  els.modeSelect.addEventListener('change', startNewMatch);
-  els.targetSelect.addEventListener('change', startNewMatch);
-  els.btnNewMatch.addEventListener('click', startNewMatch);
-  els.btnPlayAgain.addEventListener('click', startNewMatch);
-
-  els.btnRules.addEventListener('click', () => els.modalRules.showModal());
-  els.btnCloseRules.addEventListener('click', () => els.modalRules.close());
-  els.btnResultClose.addEventListener('click', () => els.modalResult.close());
-
-  els.btnRevealHand.addEventListener('click', () => {
-    privacyPending = false;
+  ui.lang.addEventListener('change', () => {
+    lang = ui.lang.value === 'tr' ? 'tr' : 'en';
+    writeStore('opdeck_lang', lang);
+    notice = '';
+    applyLanguage();
     render();
   });
-
-  els.btnRedraw.addEventListener('click', handleRedraw);
-  if (els.btnSnap) els.btnSnap.addEventListener('click', handleSnap);
-  els.btnEndTurn.addEventListener('click', handleEndTurn);
+  ui.mode.addEventListener('change', startMatch);
+  ui.goal.addEventListener('change', startMatch);
+  $('btn-new-match').addEventListener('click', startMatch);
+  $('btn-play-again').addEventListener('click', startMatch);
+  $('btn-rules').addEventListener('click', () => ui.rulesModal.showModal());
+  $('btn-log').addEventListener('click', () => {
+    renderLog();
+    ui.logModal.showModal();
+  });
+  $('btn-result-close').addEventListener('click', () => ui.resultModal.close());
+  document.querySelectorAll('dialog .close').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
 
   document.addEventListener('keydown', (e) => {
-    if (els.modalRules.open || els.modalResult.open) return;
-    if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
-    if (aiBusy || privacyPending || state.winnerIndex !== null || autoEndTimer !== null) return;
-
-    if (e.key >= '1' && e.key <= '7') {
-      const idx = Number(e.key) - 1;
-      const actor = state.players[state.activeIndex];
-      const card = actor.hand[idx];
-      if (card) {
-        const eff = describeCardEffect(card, state.activeIndex);
-        if (eff.playable) playCardDirect(card);
-      }
-      return;
-    }
-
-    if (e.key === 'r' || e.key === 'R') {
-      handleRedraw();
-      return;
-    }
-
-    if (e.key === 'e' || e.key === 'E') {
-      handleEndTurn();
-    }
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.querySelector('dialog[open]') || (e.target instanceof Element && e.target.matches('select'))) return;
+    const key = e.key.toLowerCase();
+    if (key >= '1' && key <= '7') playSlot(Number(key) - 1);
+    else if (key === 'r') redraw();
+    else if (key === 's') snap();
+    else if (key === 'e') passTurn();
   });
 
-  render();
+  applyLanguage();
+  startMatch();
 })();

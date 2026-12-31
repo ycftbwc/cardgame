@@ -3,298 +3,167 @@
 
   const OpDeck = (root.OpDeck = root.OpDeck || {});
 
-  function clonePlayerSlim(p) {
-    return {
-      score: p.score,
-      shields: p.shields,
-      trap: p.trap,
-      empowered: p.empowered,
-      exposed: p.exposed,
-      decay: p.decay,
-      maxAp: p.maxAp || 2,
-      nextTurnApMod: p.nextTurnApMod || 0,
-      handTargetSize: p.handTargetSize || 5,
-      hand: p.hand.slice(),
-    };
-  }
-
-  function simulatePlay(actor, opp, cardInst, target, targetScore = 100) {
-    const { CARD_BY_ID } = OpDeck.Cards;
-    const def = CARD_BY_ID[cardInst.id];
-    const check = def.canPlay(actor, opp, target);
-    if (!check.ok) return null;
-
-    const preview = def.preview(actor, opp, target);
-    const nextActor = clonePlayerSlim(actor);
-    const nextOpp = clonePlayerSlim(opp);
-
-    if (preview.self !== null && preview.self !== undefined) {
-      let nextSelf = preview.self;
-      if (actor.empowered && def.id !== 'empower') {
-        const gain = nextSelf - actor.score;
-        if (gain > 0) nextSelf = actor.score + Math.ceil(gain * 1.5);
-      }
-      nextActor.score = Math.max(0, nextSelf);
-    }
-    if (preview.opp !== null && preview.opp !== undefined) {
-      let nextOppScore = preview.opp;
-      if (def.category === 'disrupt' && actor.empowered) {
-        const loss = Math.max(0, opp.score - nextOppScore);
-        nextOppScore = Math.max(0, nextOppScore - Math.floor(loss * 0.5));
-      }
-      if (def.category === 'disrupt' && opp.exposed > 0) {
-        const loss = Math.max(0, opp.score - nextOppScore);
-        nextOppScore = Math.max(0, nextOppScore - Math.floor(loss * 0.5));
-      }
-      nextOpp.score = Math.max(0, nextOppScore);
-    }
-    if (preview.shatterDefenses) {
-      nextOpp.shields = 0;
-      nextOpp.trap = false;
-    } else if (preview.blockedByShield && nextOpp.shields > 0) {
-      nextOpp.shields -= 1;
-    }
-    if (preview.grantShield) {
-      nextActor.shields = Math.min(2, nextActor.shields + preview.grantShield);
-    }
-    if (preview.setEmpowered) {
-      nextActor.empowered = true;
-    } else if (nextActor.empowered && def.id !== 'empower') {
-      nextActor.empowered = false;
-    }
-    if (preview.cleanseSelf) {
-      nextActor.decay = 0;
-      nextActor.exposed = 0;
-    }
-    nextActor.hand = nextActor.hand.filter((c) => c.uid !== cardInst.uid);
-
-    return {
-      actor: nextActor,
-      opp: nextOpp,
-      grantAp: preview.grantAp || 0,
-      drawBonus: preview.drawExtra ? 5.5 : 0,
-      shieldBonus: preview.grantShield ? 4 : 0,
-      trapBonus: preview.setTrap ? 4.5 : 0,
-      auraBonus: preview.setAura ? 5.0 : 0,
-      statusBonus:
-        (preview.setEmpowered ? 4.5 : 0) +
-        (preview.applyExposed ? 4.5 : 0) +
-        (preview.applyDecay ? 5.0 : 0) +
-        (preview.grantAp ? 4.0 : 0) +
-        (preview.grantMaxAp ? 5.5 : 0) +
-        (preview.grantHandSize ? 4.5 : 0) +
-        (preview.sapOppAp ? 4.5 : 0) +
-        (preview.discardOpp ? 4.0 : 0) +
-        (preview.targetDelta && preview.targetDelta > 0 && opp.score >= targetScore * 0.72 && opp.score > actor.score ? 6.0 : 0) +
-        (preview.targetDelta && preview.targetDelta < 0 && actor.score >= targetScore * 0.72 && actor.score > opp.score ? 5.0 : 0) +
-        (preview.shatterDefenses && (opp.shields > 0 || opp.trap) ? 4.0 : 0),
-    };
-  }
-
-  function evaluateBoard(actor, opp, baseActor, baseOpp, targetScore, bonus) {
-    // Immediate win check
-    if (actor.score >= targetScore && (actor.score > opp.score || opp.score < targetScore)) {
-      return 10000 + (actor.score === targetScore ? 250 : 0) + (actor.score - opp.score);
-    }
-
-    const selfGain = actor.score - baseActor.score;
-    const oppDelta = opp.score - baseOpp.score; // negative is good
-    const threatWeight = opp.score >= targetScore * 0.72 ? 1.15 : 0.85;
-
-    let score = selfGain - oppDelta * threatWeight + bonus;
-
-    if (actor.score >= targetScore * 0.85) {
-      score += 4;
-    }
-    if (actor.shields > baseActor.shields && actor.score > opp.score) {
-      score += 3.5;
-    }
-
-    return score;
-  }
-
-  // Adaptive skill: tune sharpness to the human's persistent rating plus the
-  // in-match score margin, so games stay tense without feeling brutal.
-  // level 0 = warming up vs a struggling player, 3 = full sharpness vs an expert.
+  // Adaptive skill: tuned to the human's persistent rating plus the live score margin.
+  // level 0 = warming up against a struggling player, 3 = full sharpness.
   const SKILL_SETTINGS = [
     { blunder: 0.16, jitter: 2.4, pairChance: 0.55, mercy: 0.5 },
     { blunder: 0.09, jitter: 1.7, pairChance: 0.78, mercy: 0.3 },
-    { blunder: 0.04, jitter: 1.0, pairChance: 0.92, mercy: 0.12 },
+    { blunder: 0.04, jitter: 1.0, pairChance: 0.92, mercy: 0 },
     { blunder: 0.015, jitter: 0.55, pairChance: 1, mercy: 0 },
   ];
 
-  function clampSkillLevel(level) {
-    return Math.max(0, Math.min(3, Math.round(level)));
-  }
+  const WIN = 10000;
+  const MIN_VALUE = 0.5; // below this a play is not worth making
 
   function getSkillState(state, aiIndex) {
-    const profile = (state.config && state.config.profile) || {};
-    const elo = Number(profile.elo);
+    const elo = Number(state.config.profile && state.config.profile.elo);
     let level = Number.isFinite(elo) ? (elo < 1425 ? 0 : elo < 1525 ? 1 : elo < 1625 ? 2 : 3) : 1;
-    const human = state.players[1 - aiIndex];
-    const ai = state.players[aiIndex];
-    const margin = human.score - ai.score;
+    const margin = state.players[1 - aiIndex].score - state.players[aiIndex].score;
     if (state.config.mode === 'ai') {
       if (margin >= 20) level += 1;
       else if (margin <= -20) level -= 1;
     }
-    level = clampSkillLevel(level);
+    level = Math.max(0, Math.min(3, level));
     return { level, margin, settings: SKILL_SETTINGS[level] };
   }
 
-  function getSkillLevel(state, aiIndex) {
-    return getSkillState(state, aiIndex === undefined ? 1 : aiIndex).level;
+  function getSkillLevel(state, aiIndex = 1) {
+    return getSkillState(state, aiIndex).level;
+  }
+
+  /** Worth, in points, of everything about a player except the score itself. */
+  function standing(p) {
+    let v = p.shields * 4 + p.maxAp * 5.5 + p.nextTurnApMod * 4.5 + p.handTargetSize * 2.5 + p.hand.length * 2;
+    if (p.trap) v += 4.5;
+    if (p.aura) v += p.aura.turns * (p.aura.type === 'income' ? 2.4 : 1.7);
+    if (p.empowered) v += 4.5;
+    v -= p.exposed * 2.2 + p.decay * 2.6;
+    return v;
+  }
+
+  /** Value of moving from `before` to the simulated state `after`, seen from player `me`. */
+  function evaluate(before, after, me) {
+    if (after.winnerIndex === me) return WIN + (after.exactHit ? 250 : 0);
+    if (after.winnerIndex === 1 - me) return -WIN;
+
+    const a0 = before.players[me], a1 = after.players[me];
+    const o0 = before.players[1 - me], o1 = after.players[1 - me];
+    const target = after.config.targetScore;
+    const threat = o1.score >= target * 0.72 ? 1.15 : 0.85;
+
+    let v = a1.score - a0.score - (o1.score - o0.score) * threat;
+    v += standing(a1) - standing(a0) - (standing(o1) - standing(o0));
+    v += (after.simDraws - (before.simDraws || 0)) * 3.5 + (after.ap - before.ap) * 0.5;
+    if (a1.score >= target * 0.85) v += 4;
+
+    // Moving the goal helps whoever is behind when it goes up, whoever is ahead when it goes down
+    const goalDelta = target - before.config.targetScore;
+    if (goalDelta > 0 && o1.score >= target * 0.65 && o1.score > a1.score) v += 6;
+    if (goalDelta < 0 && a1.score >= target * 0.65 && a1.score > o1.score) v += 5;
+    return v;
+  }
+
+  /** Every legal play with its value, looking one further card ahead. Best first. */
+  function rankPlays(state, me, settings) {
+    const { previewPlay } = OpDeck.Engine;
+    const ranked = [];
+    for (const card of state.players[me].hand) {
+      const first = previewPlay(state, me, card.uid);
+      if (!first.ok) continue;
+      let value = evaluate(state, first.state, me);
+      if (Math.abs(value) < WIN && (settings.pairChance >= 1 || state.rng() <= settings.pairChance)) {
+        for (const next of first.state.players[me].hand) {
+          const second = previewPlay(first.state, me, next.uid);
+          if (second.ok) value = Math.max(value, evaluate(state, second.state, me));
+        }
+      }
+      if (value < WIN) value += (state.rng() - 0.5) * settings.jitter;
+      ranked.push({ uid: card.uid, category: card.category, value, wins: first.state.winnerIndex === me });
+    }
+    return ranked.sort((x, y) => y.wins - x.wins || y.value - x.value);
+  }
+
+  /** Best single play as { uid, category, value }, or null when nothing is worth playing. */
+  function choosePlay(state, me) {
+    const skill = getSkillState(state, me);
+    const ranked = rankPlays(state, me, skill.settings);
+    if (ranked.length === 0) return null;
+    let chosen = ranked[0];
+
+    if (chosen.value < WIN / 2) {
+      // Human-like slips at lower levels, never on a winning line
+      if (state.rng() < skill.settings.blunder) {
+        chosen = ranked[Math.floor(state.rng() * Math.min(3, ranked.length))];
+      }
+      // Well ahead of a struggling player: build instead of piling on
+      if (skill.margin <= -20 && chosen.category === 'disrupt' && state.rng() < skill.settings.mercy) {
+        chosen = ranked.find((c) => c.value > MIN_VALUE && c.category !== 'disrupt') || chosen;
+      }
+      if (chosen.value <= MIN_VALUE) chosen = ranked[0];
+    }
+    return chosen.value > MIN_VALUE ? chosen : null;
   }
 
   /**
-   * Choose the best next single action { cardUid, target } for the AI given its current AP,
-   * looking ahead up to 2 cards within the turn. Returns null if no worthwhile play exists.
+   * Next step of the active AI turn: { type: 'play', uid } | { type: 'snap' | 'redraw' | 'end' }.
+   * The announced intent is honoured on the first play unless the card is gone, blocked,
+   * or a win is on the table, so players can plan around it.
    */
-  function chooseNextAction(state, aiIndex) {
-    const { CARD_BY_ID } = OpDeck.Cards;
-    const { resolveTargetsForCard } = OpDeck.Engine;
-    const actor = state.players[aiIndex];
-    const opp = state.players[1 - aiIndex];
-    const targetScore = state.config.targetScore;
-    const ap = state.ap;
+  function nextStep(state, me) {
+    if (state.winnerIndex !== null) return { type: 'end' };
+    const actor = state.players[me];
+    const opp = state.players[1 - me];
+    const goal = state.config.targetScore;
 
-    if (ap <= 0 || actor.hand.length === 0 || state.winnerIndex !== null) {
-      return null;
-    }
-
-    const skill = getSkillState(state, aiIndex);
-    const settings = skill.settings;
-    const candidates = [];
-
-    // Candidate 1st moves
-    for (const card1 of actor.hand) {
-      if (card1.cost > ap) continue;
-      const def1 = CARD_BY_ID[card1.id];
-      const targets1 = resolveTargetsForCard(def1);
-
-      for (const t1 of targets1) {
-        const sim1 = simulatePlay(actor, opp, card1, t1, targetScore);
-        if (!sim1) continue;
-
-        const val1Only = evaluateBoard(
-          sim1.actor,
-          sim1.opp,
-          actor,
-          opp,
-          targetScore,
-          sim1.drawBonus + sim1.shieldBonus + sim1.trapBonus + sim1.auraBonus + sim1.statusBonus
-        );
-
-        // Immediate winning 1st card always wins priority
-        if (val1Only >= 9000) {
-          candidates.push({ cardUid: card1.uid, target: t1, value: val1Only, category: card1.category });
-          continue;
-        }
-
-        let lineBest = val1Only;
-        const remAp = ap - card1.cost + (sim1.grantAp || 0);
-        const considerPairs = remAp >= 0 && (settings.pairChance >= 1 || state.rng() <= settings.pairChance);
-        if (considerPairs) {
-          for (const card2 of sim1.actor.hand) {
-            if (card2.cost > remAp) continue;
-            const def2 = CARD_BY_ID[card2.id];
-            const targets2 = resolveTargetsForCard(def2);
-            for (const t2 of targets2) {
-              const sim2 = simulatePlay(sim1.actor, sim1.opp, card2, t2, targetScore);
-              if (!sim2) continue;
-              const val2 = evaluateBoard(
-                sim2.actor,
-                sim2.opp,
-                actor,
-                opp,
-                targetScore,
-                sim1.drawBonus + sim1.shieldBonus + sim1.trapBonus + sim1.auraBonus + sim1.statusBonus +
-                  sim2.drawBonus + sim2.shieldBonus + sim2.trapBonus + sim2.auraBonus + sim2.statusBonus +
-                  2 // 2-card chain bonus
-              );
-              if (val2 > lineBest) {
-                lineBest = val2;
-              }
-            }
-          }
-        }
-
-        // Adaptive jitter: wider vs newer/struggling players, tighter vs experts
-        const jitter = (state.rng() - 0.5) * settings.jitter;
-        candidates.push({
-          cardUid: card1.uid,
-          target: t1,
-          value: lineBest + jitter,
-          category: card1.category,
-        });
-      }
-    }
-
-    if (candidates.length === 0) return null;
-    candidates.sort((a, b) => b.value - a.value);
-    let chosen = candidates[0];
-
-    // Occasional human-like imperfection at lower skill levels (never on a lethal line)
     if (
-      chosen.value < 9000 &&
-      candidates.length > 1 &&
-      settings.blunder > 0 &&
-      state.rng() < settings.blunder
+      !actor.snapped &&
+      state.cardsPlayedThisTurn === 0 &&
+      getSkillLevel(state, me) >= 1 &&
+      opp.score >= goal * 0.6 &&
+      opp.score - actor.score >= 12
     ) {
-      const topCount = Math.min(3, candidates.length);
-      const pick = candidates[Math.floor(state.rng() * topCount)];
-      if (pick && pick.value > 0.5) chosen = pick;
+      return { type: 'snap' };
     }
 
-    // Mercy: when well ahead of a struggling player, prefer a constructive
-    // play over piling on with an attack.
+    const best = choosePlay(state, me);
+    const intent = state.intent;
     if (
-      skill.level <= 1 &&
-      skill.margin <= -20 &&
-      chosen.category === 'disrupt' &&
-      settings.mercy > 0 &&
-      state.rng() < settings.mercy
+      intent &&
+      intent.player === me &&
+      state.cardsPlayedThisTurn === 0 &&
+      !(best && best.wins) &&
+      OpDeck.Engine.blockReason(state, me, intent.uid) === null
     ) {
-      const safe = candidates.find((c) => c.value > 0.5 && c.category !== 'disrupt');
-      if (safe) chosen = safe;
+      return { type: 'play', uid: intent.uid };
     }
-
-    // Don't play a net-harmful card just to spend AP
-    if (chosen.value <= 0.5) return null;
-    return { cardUid: chosen.cardUid, target: chosen.target };
+    if (best) return { type: 'play', uid: best.uid };
+    if (state.ap > 0 && state.redrawsLeft > 0) return { type: 'redraw' };
+    return { type: 'end' };
   }
 
-  function peekIntent(state, aiIndex) {
-    const savedAp = state.ap;
-    const savedIndex = state.activeIndex;
-    state.ap = state.config.startingAp;
-    state.activeIndex = aiIndex;
-    const action = chooseNextAction(state, aiIndex);
-    state.ap = savedAp;
-    state.activeIndex = savedIndex;
-
-    if (!action) return null;
-    const card = state.players[aiIndex].hand.find((c) => c.uid === action.cardUid);
-    if (!card) return null;
-    const labelMap = {
-      boost: 'Boost',
-      disrupt: 'Attack',
-      tactic: 'Tactic',
-      guard: 'Guard',
-      trap: 'Trap',
-      aura: 'Aura',
-    };
-    return {
-      category: card.category,
-      label: labelMap[card.category] || 'Play',
-      symbol: card.symbol,
-    };
+  /** Pick (and commit to) the card this player will open their next turn with. */
+  function planIntent(state, me) {
+    const sim = OpDeck.Engine.simClone(state);
+    sim.activeIndex = me;
+    sim.ap = OpDeck.Engine.turnEnergy(state, me);
+    sim.cardsPlayedThisTurn = 0;
+    sim.categoriesPlayedThisTurn = [];
+    sim.resonanceTriggeredThisTurn = false;
+    const best = choosePlay(sim, me);
+    state.intent = best ? { player: me, uid: best.uid } : null;
+    return state.intent;
   }
 
-  OpDeck.AI = {
-    chooseNextAction,
-    peekIntent,
-    getSkillLevel,
-    getSkillState,
-  };
+  /** The announced card instance, re-planned if it has left the hand. Null if none. */
+  function currentIntentCard(state, me) {
+    const find = () => state.intent && state.players[me].hand.find((c) => c.uid === state.intent.uid);
+    let card = find();
+    if (state.intent && !card) {
+      planIntent(state, me);
+      card = find();
+    }
+    return card || null;
+  }
+
+  OpDeck.AI = { nextStep, planIntent, currentIntentCard, getSkillLevel };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

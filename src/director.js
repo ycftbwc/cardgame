@@ -30,7 +30,7 @@
     telemetry,
   }) {
     const { CARDS } = OpDeck.Cards;
-    const handIds = actor.hand.map((c) => c.id);
+    const oneCostInHand = actor.hand.some((c) => c.cost === 1);
     const recent = actor.recentCardIds || [];
     const maxScore = Math.max(actor.score, opp.score);
     const progress = maxScore / Math.max(1, targetScore);
@@ -52,7 +52,7 @@
       let w = card.baseWeight;
 
       // 1. Hand & anti-repeat hygiene
-      const copiesInHand = handIds.filter((id) => id === card.id).length;
+      const copiesInHand = actor.hand.reduce((n, c) => n + (c.id === card.id ? 1 : 0), 0);
       if (copiesInHand >= 1) {
         w *= copiesInHand >= 2 ? 0.02 : 0.12;
       }
@@ -193,8 +193,7 @@
 
       // 8. Keep 1-AP cards flowing so 2-card combos stay common
       if (card.cost === 1) {
-        const oneApCount = actor.hand.filter((c) => c.cost === 1).length;
-        if (oneApCount === 0) w *= 1.65;
+        if (!oneCostInHand) w *= 1.65;
       }
 
       // 9. Stochastic jitter so draws feel like natural RNG
