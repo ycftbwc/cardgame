@@ -6,7 +6,7 @@ A math card duel on a felt table. Both players start at `0` and race to the goal
 - Every card has a fixed effect. Point at one to see its exact result on both scores, then click it or press `1`–`7`.
 - Cards cost energy (EP). The turn ends by itself when nothing is left to play.
 - `R` Redraw (once per turn), `S` Snap (once per match: +1 EP, goal +15), `E` End Turn.
-- **42 cards**: Boost, Attack, Both, Guard, Trap and Aura. Combos, conditions, a half-way bounty, and a table rule that changes every 4 turns (each with its own cloth colour). The Rules button explains all of it.
+- **44 cards**: Boost, Attack, Both, Guard, Trap and Aura. Combos, conditions, a half-way bounty, and a table rule that changes every 4 turns (each with its own cloth colour). The Rules button explains all of it.
 - **vs Axiom**, which adapts to your level and shows the card it will open its next turn with, or **2P Local** on one device.
 - English and Turkish.
 
