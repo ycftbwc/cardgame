@@ -236,7 +236,7 @@
     tax_25: { name: 'Vergi', formula: 'Rakip − %25' },
     div_2: { name: 'Yarıla', formula: 'Rakip ÷ 2' },
     root_drain: { name: 'Kök Azalt', formula: 'Rakip − √Rakip' },
-    expose: { name: 'Açığa Çıkar', formula: 'Rakip − 4, +%50 hasar (2 tur)' },
+    expose: { name: 'Açığa Çıkar', formula: 'Rakip − 4, 2 tur +%50 hasar' },
     poison_dart: { name: 'Çürüt', formula: 'Rakip − 4, 2 tur − 3' },
     shatter: { name: 'Parçala', formula: '− 6, ya da − 10 ve Kalkan/Tuzak kırılır' },
     finisher: { name: 'Bitirici', formula: 'Rakip − 6, 50+ ise − 12' },

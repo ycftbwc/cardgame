@@ -368,11 +368,12 @@ figcaption { font-size: 0.8rem; color: var(--muted); }
   .privacy-gate { height: calc(var(--card-h) * 2); }
 }
 @media (max-width: 380px) {
+  :root { --card-h: clamp(108px, calc((100vh - 432px) / 2), 140px); }
   .brand h1, .brand-mark, #ap-label { display: none; }
   .actions button, .controls button { padding: 0 7px; }
   .mat-side { font-size: 0.8rem; }
   .card-top { font-size: 0.74rem; }
-  .card-rule { font-size: 0.74rem; }
+  .card-rule { font-size: 0.74rem; letter-spacing: -0.02em; }
 }
 
 @media (prefers-reduced-motion: reduce) {
